@@ -45,7 +45,7 @@ node scripts/verify-release-readiness.mjs --require-signed --check-remote
 ## 4. 自动更新静态源（`https://zhique.us.ci/releases`）同步
 
 1. 运行 `npm run release:stage-feed`，将在 `release/<version>/feed/` 下自动生成校验通过的 `latest.yml`、`.exe` 安装包、`.blockmap` 差分块索引及 `upload-manifest.json`。
-2. 每次正式发版需同步更新远端 `releases/latest.yml` 与对应的安装包及 `.blockmap`，确保客户端 `electron-updater` 的版本与 SHA-512 校验严格一致。
+2. 每次正式发版需按 `upload-manifest.json` 将上述 3 个文件同步覆盖至 `zhique-releases` R2 存储桶根目录（Worker 路由 `/releases/*` 直接读取桶根目录键名），确保客户端 `electron-updater` 的版本与 SHA-512 校验严格一致。
 
 ## 5. 激活 GitHub Actions CI 工作流
 

@@ -54,7 +54,8 @@ function main() {
 		const dst = path.join(feedDir, entry.name);
 		fs.copyFileSync(entry.src, dst);
 		const meta = computeSha512Base64(dst);
-		const r2Key = `releases/${entry.name}`;
+		// Worker (cloud/src/index.js) resolves /releases/<file> directly from the R2 bucket root.
+		const r2Key = entry.name;
 		return {
 			name: entry.name,
 			r2Key,
