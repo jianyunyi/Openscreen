@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "release/**"]
+  pull_request:
+    branches: [main, "release/**"]
+
+jobs:
+  lint-and-typecheck:
+    name: Lint, Typecheck, i18n & Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx biome check --formatter-enabled=false src electron scripts tests
+      - run: npx tsc --noEmit
+      - run: npx tsc -p tsconfig.test.json --noEmit
+      - run: npm run i18n:check
+      - run: npm run docs:check
+      - run: npx vite build
+
+  test:
+    name: Vitest Full Suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  rust-windows-compositor-check:
+    name: Rust Compositor (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo check --manifest-path crates/Cargo.toml -p openscreen-compositor -p compositor-view-napi --all-targets
+
+  rust-macos-compositor-check:
+    name: Rust Compositor (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo check --manifest-path crates/Cargo.toml -p openscreen-compositor -p compositor-view-napi --all-targets
+
+  rust-macos-intel-compositor-check:
+    name: Rust Compositor (macos-15-intel)
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo check --manifest-path crates/Cargo.toml -p openscreen-compositor -p compositor-view-napi --all-targets

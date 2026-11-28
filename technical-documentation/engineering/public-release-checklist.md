@@ -7,7 +7,7 @@
 在提交发布前，应在仓库根目录执行以下命令并通过全部门禁：
 
 ```bash
-npm run lint
+npx biome check --formatter-enabled=false src electron scripts tests
 npx tsc --noEmit
 npx tsc -p tsconfig.test.json --noEmit
 npm run i18n:check
@@ -27,10 +27,10 @@ npx playwright test tests/e2e/gif-export.spec.ts
 
 ## 3. Windows 代码签名与打包校验
 
-[electron-builder.json5](../../electron-builder.json5) 已在 `win` 段配置 SHA-256 签名与 RFC 3161 时间戳策略；打包时只需注入环境变量即可自动完成 Authenticode 签名：
+[electron-builder.json5](../../electron-builder.json5) 已在 `win.signtoolOptions` 段配置 SHA-256 签名与 RFC 3161 时间戳策略；打包时只需注入环境变量即可自动完成 Authenticode 签名：
 
-- `CSC_LINK`：`.pfx` 证书路径或 Base64 内容（或 `WIN_CSC_LINK`）
-- `CSC_KEY_PASSWORD`：证书私钥密码（或 `WIN_CSC_KEY_PASSWORD`）
+- `CSC_LINK`：`.pfx` 证书路径或 Base64 内容（或仓库 Secret `WIN_CSC_LINK`）
+- `CSC_KEY_PASSWORD`：证书私钥密码（或仓库 Secret `WIN_CSC_KEY_PASSWORD`）
 
 打包完成后执行门禁校验：
 
@@ -47,17 +47,9 @@ node scripts/verify-release-readiness.mjs --require-signed --check-remote
 1. 运行 `npm run release:stage-feed`，将在 `release/<version>/feed/` 下自动生成校验通过的 `latest.yml`、`.exe` 安装包、`.blockmap` 差分块索引及 `upload-manifest.json`。
 2. 每次正式发版需按 `upload-manifest.json` 将上述 3 个文件同步覆盖至 `zhique-releases` R2 存储桶根目录（Worker 路由 `/releases/*` 直接读取桶根目录键名），确保客户端 `electron-updater` 的版本与 SHA-512 校验严格一致。
 
-## 5. 激活 GitHub Actions CI 工作流
+## 5. GitHub Actions CI / 发布工作流
 
-由于仅含普通仓库写权限的经典 PAT 不允许推送 `.github/workflows/`，仓库当前将可运行的 CI / Release 模板保存在 `docs/ci-workflows/` 下（[工程文档参考](./ci-workflows.md)）：
+仓库已启用 [ci.yml](../../.github/workflows/ci.yml) 与 [build.yml](../../.github/workflows/build.yml)（详见 [工程工作流说明](./ci-workflows.md)）：
 
-- `docs/ci-workflows/ci.yml`
-- `docs/ci-workflows/build.yml`
-
-使用具备 `workflow` scope 的 GitHub PAT 或通过 GitHub Web UI 上传同步后即可自动触发 CI 与 Tag 发版流水线：
-
-```bash
-mkdir -p .github/workflows
-cp docs/ci-workflows/ci.yml .github/workflows/ci.yml
-cp docs/ci-workflows/build.yml .github/workflows/build.yml
-```
+- **Push / PR 到 `main`**：自动运行 Lint、主工程与测试工程双 `tsc`、i18n/文档审计、全量 Vitest（含 `.github/scripts/` 工作流规范单测）以及 Windows / macOS（arm64 & Intel）Rust 合成器编译检查。
+- **Tag `v*` 或手动触发 `workflow_dispatch`**：构建 Windows x64 NSIS 安装包、执行发布就绪门禁与 Feed 归集并发布 GitHub Release（配置 `WIN_CSC_LINK` Secret 后自动签名）。

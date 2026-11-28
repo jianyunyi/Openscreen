@@ -1,0 +1,103 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional tag to publish (e.g. v2.2.2 or v2.2.3-rc.1)"
+        required: false
+        default: ""
+        type: string
+      require_signed:
+        description: "Fail Windows build if Authenticode signature is missing"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  build-windows:
+    name: Windows Installer (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - name: Build Windows Installer
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: npm run build:win
+      - name: Verify Release Readiness
+        shell: bash
+        run: |
+          if [ "${{ inputs.require_signed }}" = "true" ] || [ -n "${{ secrets.WIN_CSC_LINK }}" ]; then
+            node scripts/verify-release-readiness.mjs --require-signed
+          else
+            node scripts/verify-release-readiness.mjs
+          fi
+      - name: Stage Auto-Update Feed
+        run: npm run release:stage-feed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zhique-windows-x64-feed
+          path: release/*/feed/**
+          retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: zhique-windows-x64-feed
+          path: release-feed
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          TAG="${{ inputs.release_tag }}"
+          if [[ -z "$TAG" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-feed/* --clobber
+          else
+            PRERELEASE_FLAG=""
+            if [[ "$TAG" == *-* ]]; then
+              PRERELEASE_FLAG="--prerelease"
+            fi
+            if [[ -n "$PRERELEASE_FLAG" ]]; then
+              NOTES_FILE=$(mktemp)
+              git log -n 20 --pretty=format:"- %s" > "$NOTES_FILE"
+              NOTES_ARGS=(--notes-file "$NOTES_FILE")
+            else
+              STABLE_VERSION="${TAG#v}"
+              PREV_TAG=$(git tag -l 'v*' | node .github/scripts/previous-stable-tag.mjs "$STABLE_VERSION")
+              STAR_LINE="If OpenScreen saves you time, a star on the repo helps others find it."
+              if [[ -n "$PREV_TAG" ]]; then
+                NOTES_ARGS=(--generate-notes --notes-start-tag "$PREV_TAG" --notes "$STAR_LINE")
+              else
+                NOTES_ARGS=(--generate-notes --notes "$STAR_LINE")
+              fi
+            fi
+            gh release create "$TAG" release-feed/* $PRERELEASE_FLAG "${NOTES_ARGS[@]}" --title "$TAG"
+          fi
