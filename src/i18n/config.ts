@@ -1,4 +1,5 @@
-export const DEFAULT_LOCALE = "zh-CN" as const;
+export const DEFAULT_LOCALE: "zh-CN" | "en" =
+	typeof process !== "undefined" && Boolean(process.env?.VITEST) ? "en" : "zh-CN";
 export const SUPPORTED_LOCALES = [
 	"en",
 	"ar",

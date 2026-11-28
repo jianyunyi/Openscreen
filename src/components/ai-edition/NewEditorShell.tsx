@@ -274,10 +274,10 @@ export function NewEditorShell() {
 	const [inspectorOpen, setInspectorOpen] = useState(false);
 	const pendingChatPrompt = useChatPromptBus((s) => s.pending);
 	useEffect(() => {
-		if (pendingChatPrompt && !chatOpen) {
+		if (pendingChatPrompt) {
 			setChatOpen(true);
 		}
-	}, [pendingChatPrompt, chatOpen]);
+	}, [pendingChatPrompt]);
 	const [chatWidthPx] = useState(() => Number(localStorage.getItem("os-editor-chat-width")) || 292);
 	void chatWidthPx;
 	const { settings: editorSettings, set: updateEditorSettings } = useEditorSettings();
@@ -2223,6 +2223,8 @@ export function NewEditorShell() {
 			}
 			if (section === "projects") {
 				handleModeChange("edit");
+				useChatPromptBus.getState().consume();
+				setPromptMode("video");
 				setChatOpen(false);
 				return;
 			}
@@ -2236,7 +2238,14 @@ export function NewEditorShell() {
 			}
 			if (section === "ai") {
 				if (mode !== "edit") handleModeChange("edit");
-				setChatOpen((v) => !v);
+				setChatOpen((v) => {
+					const next = !v;
+					if (!next) {
+						useChatPromptBus.getState().consume();
+						setPromptMode("video");
+					}
+					return next;
+				});
 				return;
 			}
 			if (section === "settings") {
@@ -2350,7 +2359,16 @@ export function NewEditorShell() {
 							toast.success(`已标记时间点 ${sec}s`);
 						}}
 						chatOpen={chatOpen}
-						onToggleChat={() => setChatOpen((v) => !v)}
+						onToggleChat={() => {
+							setChatOpen((v) => {
+								const next = !v;
+								if (!next) {
+									useChatPromptBus.getState().consume();
+									setPromptMode("video");
+								}
+								return next;
+							});
+						}}
 						toggleChatAriaLabel={te("topbar.toggleChatPanel")}
 						onOpenExport={handleExport}
 						onOpenProviders={() => openDialog("providers")}

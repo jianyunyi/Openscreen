@@ -118,6 +118,8 @@ const DECLARED: WritePath[] = [
 		"save",
 		"gesture",
 	),
+	// Applying a creator visual recipe preset from LeftPanel.
+	w("src/components/ai-edition/LeftPanel.tsx", "handleApplyRecipe", "save", "gesture"),
 
 	// The project's names and terms for Whisper (#1023), saved when the field loses focus.
 	w("src/components/ai-edition/v4/MediaStage.tsx", "MediaStage", "save", "gesture"),
@@ -144,6 +146,8 @@ const DECLARED: WritePath[] = [
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleRenameProject", "save", "gesture"),
 	// Ctrl+S / File > Save.
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleSave", "save", "gesture"),
+	// Splitting a clip at the playhead or selected clip midpoint.
+	w("src/components/ai-edition/NewEditorShell.tsx", "handleSplitAtPlayhead", "save", "gesture"),
 	// A word typed into the transcript pane, and the deletion of one. Both are the user's
 	// own edits to the transcript; neither touches the timeline.
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleInsertWord", "save", "gesture"),

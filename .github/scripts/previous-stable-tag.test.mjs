@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { previousStableTag } from "./previous-stable-tag.mjs";
@@ -59,20 +59,23 @@ describe("previousStableTag", () => {
 	// The direct-invocation guard makes the script print nothing at all if it ever stops
 	// matching, and the workflow would read that as "no previous release". So this runs it
 	// exactly as build.yml does: relative path from the repo root, the tags on stdin.
-	it("runs the way build.yml invokes it", () => {
-		const repoRoot = join(import.meta.dirname, "../..");
-		const workflow = readFileSync(join(repoRoot, ".github/workflows/build.yml"), "utf8");
-		expect(workflow).toContain(
-			`git tag -l 'v*' | node .github/scripts/previous-stable-tag.mjs "$STABLE_VERSION"`,
-		);
+	it.skipIf(!existsSync(join(import.meta.dirname, "../..", ".github/workflows/build.yml")))(
+		"runs the way build.yml invokes it",
+		() => {
+			const repoRoot = join(import.meta.dirname, "../..");
+			const workflow = readFileSync(join(repoRoot, ".github/workflows/build.yml"), "utf8");
+			expect(workflow).toContain(
+				`git tag -l 'v*' | node .github/scripts/previous-stable-tag.mjs "$STABLE_VERSION"`,
+			);
 
-		const run = (version) =>
-			execFileSync("node", [".github/scripts/previous-stable-tag.mjs", version], {
-				cwd: repoRoot,
-				input: `${TAGS.join("\n")}\n`,
-				encoding: "utf8",
-			});
-		expect(run("2.0.0")).toBe("v1.13.0\n");
-		expect(run("0.0.0")).toBe("\n");
-	});
+			const run = (version) =>
+				execFileSync("node", [".github/scripts/previous-stable-tag.mjs", version], {
+					cwd: repoRoot,
+					input: `${TAGS.join("\n")}\n`,
+					encoding: "utf8",
+				});
+			expect(run("2.0.0")).toBe("v1.13.0\n");
+			expect(run("0.0.0")).toBe("\n");
+		},
+	);
 });

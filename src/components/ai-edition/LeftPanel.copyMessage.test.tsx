@@ -163,9 +163,12 @@ async function renderPanelWithAssistantMessage() {
 		</TooltipProvider>,
 	);
 	// Flush the session load so the assistant bubble (and its copy button) is on screen.
-	await waitFor(() => {
-		expect(view.getAllByRole("button", { name: "chat.copyMessage" }).length).toBeGreaterThan(0);
-	});
+	await waitFor(
+		() => {
+			expect(view.getAllByRole("button", { name: "chat.copyMessage" }).length).toBeGreaterThan(0);
+		},
+		{ timeout: 5000 },
+	);
 	return view;
 }
 

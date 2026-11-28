@@ -129,7 +129,7 @@ function ModelQuickPopover({
 		return () => {
 			cancelled = true;
 		};
-	}, [screen, browseProviderId]);
+	}, [screen, browseProviderId, llmConfig.provider, llmConfig.presetId]);
 
 	const activatePreset = async (presetId: string) => {
 		setBusy(true);
@@ -869,7 +869,7 @@ export function ChatStripPanel() {
 	}, []);
 
 	useEffect(() => {
-		const unsubscribe = window.electronAPI.onAiEditionChatEvent((event: AiEditionChatEvent) => {
+		const unsubscribe = window.electronAPI?.onAiEditionChatEvent?.((event: AiEditionChatEvent) => {
 			const run = runRef.current;
 			if (
 				!run ||
@@ -890,7 +890,7 @@ export function ChatStripPanel() {
 			else if (event.kind === "usage") setLiveUsage(event.usage);
 		});
 		return () => {
-			unsubscribe();
+			unsubscribe?.();
 			abandonRun();
 		};
 	}, [abandonRun]);

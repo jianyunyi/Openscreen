@@ -124,7 +124,6 @@ type TranscriptProps = ComponentProps<typeof TranscriptPane>;
 interface FloatingInspectorProps {
 	facet: Facet;
 	open: boolean;
-	docked?: boolean;
 	onFacetChange: (facet: Facet) => void;
 	onToggleOpen: () => void;
 	/** Clips on the timeline, for the "Edit clip" picker — crop + trim now live
@@ -144,7 +143,6 @@ interface FloatingInspectorProps {
 export function FloatingInspector({
 	facet: chosenFacet,
 	open,
-	docked = false,
 	onFacetChange,
 	onToggleOpen,
 	clips,
@@ -174,71 +172,7 @@ export function FloatingInspector({
 	// An imported audio track is selected (issue #350) — like a region selection it
 	// takes over the inspector body with its own pane (see AudioTrackPane).
 	const audioTrackSelected = Boolean(tl.selectedAudioTrackId);
-	const effectiveOpen = docked || open || selection !== null || audioTrackSelected;
-	if (docked) {
-		return (
-			<aside
-				className={styles.momoInspectorDock}
-				aria-label={te("inspector.title", { defaultValue: "Inspector" })}
-			>
-				<div
-					className={styles.momoFacetStrip}
-					role="tablist"
-					aria-label={ts("facets.label", { defaultValue: "Inspector panels" })}
-				>
-					{facets.map(({ id, labelKey, icon: Icon }) => {
-						const isActive = !selection && !audioTrackSelected && facet === id;
-						return (
-							<Tooltip key={id} content={railTips[id]} side="bottom">
-								<button
-									type="button"
-									role="tab"
-									aria-label={ts(labelKey)}
-									aria-selected={isActive}
-									className={`${styles.momoFacetTab}${isActive ? ` ${styles.isActive}` : ""}`}
-									onClick={() => {
-										if (selection || audioTrackSelected) tl.clearSelection();
-										onFacetChange(id);
-									}}
-								>
-									<Icon size={15} />
-								</button>
-							</Tooltip>
-						);
-					})}
-					{clips.length > 0 ? (
-						<Tooltip content={te("editClipDialog.triggerLabel")} side="bottom">
-							<button
-								type="button"
-								className={styles.momoFacetTab}
-								aria-label={te("editClipDialog.triggerLabel")}
-								onClick={() => {
-									if (clips.length === 1) onEditClip(clips[0]);
-									else setClipPickerOpen((v) => !v);
-								}}
-							>
-								<Scissors size={15} />
-							</button>
-						</Tooltip>
-					) : null}
-				</div>
-				<div className={styles.momoInspectorBody}>
-					{selection ? (
-						<SelectionPane tl={tl} onClose={() => tl.clearSelection()} />
-					) : audioTrackSelected ? (
-						<AudioTrackPane tl={tl} onClose={() => tl.clearSelection()} />
-					) : (
-						<FacetBody
-							facet={facet}
-							onCollapse={onToggleOpen}
-							transcriptProps={transcriptProps}
-							hideCollapse
-						/>
-					)}
-				</div>
-			</aside>
-		);
-	}
+	const effectiveOpen = open || selection !== null || audioTrackSelected;
 	return (
 		<div className={styles.inspectorWrap}>
 			{effectiveOpen ? (

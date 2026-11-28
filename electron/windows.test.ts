@@ -56,6 +56,9 @@ const electron = vi.hoisted(() => {
 		isDestroyed() {
 			return false;
 		}
+		isVisible() {
+			return true;
+		}
 		isMinimized() {
 			return false;
 		}
@@ -80,6 +83,7 @@ vi.mock("electron", () => ({
 	screen: {
 		getPrimaryDisplay: () => electron.display,
 		getDisplayMatching: () => electron.display,
+		getCursorScreenPoint: () => ({ x: 0, y: 0 }),
 		on: vi.fn(),
 	},
 }));
@@ -100,6 +104,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+	send("hud-overlay-ignore-mouse-events", false);
 	Object.defineProperty(process, "platform", { value: REAL_PLATFORM, configurable: true });
 	Reflect.deleteProperty(process, "getSystemVersion");
 });

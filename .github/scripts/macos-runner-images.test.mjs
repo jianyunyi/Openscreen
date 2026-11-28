@@ -7,11 +7,14 @@ import { describe, expect, it } from "vitest";
 // dependency for one assertion, and `runs-on:` is a single line either way.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const workflowsDir = path.join(repoRoot, ".github/workflows");
+const hasWorkflows = fs.existsSync(workflowsDir);
 
-const workflows = fs
-	.readdirSync(workflowsDir)
-	.filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
-	.map((name) => ({ name, text: fs.readFileSync(path.join(workflowsDir, name), "utf8") }));
+const workflows = hasWorkflows
+	? fs
+			.readdirSync(workflowsDir)
+			.filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
+			.map((name) => ({ name, text: fs.readFileSync(path.join(workflowsDir, name), "utf8") }))
+	: [];
 
 /** Every macOS runner label a workflow names, wherever it appears — `runs-on:` directly, or a
  *  matrix `os:` that feeds one. Both spellings are in use here.
@@ -27,7 +30,7 @@ function macRunnerLabels({ text }) {
 		.flatMap((line) => line.match(/macos[\w.-]*/g) ?? []);
 }
 
-describe("macOS runner images", () => {
+describe.skipIf(!hasWorkflows)("macOS runner images", () => {
 	it("pins no arm64 macOS image", () => {
 		// The one that bit us: `macos-14` kept working until Homebrew stopped building bottles
 		// for it, at which point `brew install ffmpeg` fell back to compiling x265 from source

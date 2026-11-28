@@ -65,9 +65,9 @@ vi.mock("./Preview", async () => {
 	};
 });
 
-vi.mock("./v4/V4Timeline", () => ({
-	V4Timeline: ({ onAddVoiceover }: { onAddVoiceover: () => void }) =>
-		createElement("button", { type: "button", onClick: onAddVoiceover }, "open-voiceover"),
+vi.mock("./momo/MomoTimeline", () => ({
+	MomoTimeline: ({ onAddAudioClip }: { onAddAudioClip: () => void }) =>
+		createElement("button", { type: "button", onClick: onAddAudioClip }, "open-voiceover"),
 }));
 
 vi.mock("./v4/AddAudioLayerDialog", () => ({
