@@ -36,7 +36,7 @@ import {
 import { ChatPersistence } from "./chat-persistence";
 import type { CursorTelemetryReader } from "./deep-agent/service";
 import type { DocumentService } from "./document-service";
-import type { LlmConfigStore } from "./llm-config-store";
+import { type LlmConfigStore, resolveCredentialOrHosted } from "./llm-config-store";
 import { PROVIDER_DEFINITIONS } from "./provider-registry";
 
 const sessionsByProject = new Map<string, Map<string, ChatSession>>();
@@ -369,8 +369,9 @@ export async function runChat(
 		return { success: false, error: `Unknown provider: ${config.provider}` };
 	}
 
-	const credential = llmConfig.getCredential(def.id, def.envKeys);
-	const apiKey = credential?.value ?? null;
+	const resolved = resolveCredentialOrHosted(llmConfig, def, config);
+	const apiKey = resolved?.value ?? null;
+	const effectiveBaseUrl = resolved?.baseUrl ?? config.baseUrl;
 	if (!apiKey && def.authKind === "api-key") {
 		return {
 			success: false,
@@ -479,7 +480,7 @@ export async function runChat(
 			provider: config.provider,
 			model: config.model,
 			apiKey: apiKey ?? undefined,
-			baseUrl: config.baseUrl,
+			baseUrl: effectiveBaseUrl,
 			reasoningEffort: config.reasoningEffort,
 			maxRetries: env.maxRetries,
 		},
@@ -714,8 +715,9 @@ export async function compactSessionNow(
 	if (!config) return null;
 	const def = PROVIDER_DEFINITIONS.find((d) => d.id === config.provider);
 	if (!def) return null;
-	const credential = llmConfig.getCredential(def.id, def.envKeys);
-	const apiKey = credential?.value ?? "";
+	const resolved = resolveCredentialOrHosted(llmConfig, def, config);
+	const apiKey = resolved?.value ?? "";
+	const effectiveBaseUrl = resolved?.baseUrl ?? config.baseUrl;
 
 	// Pressing the button IS the decision — nothing here second-guesses it
 	// against a budget. It only declines when there is genuinely nothing to
@@ -729,7 +731,7 @@ export async function compactSessionNow(
 		apiKey,
 		provider: config.provider,
 		model: config.model,
-		baseUrl: config.baseUrl,
+		baseUrl: effectiveBaseUrl,
 		reasoningEffort: config.reasoningEffort,
 	});
 	if (!ok) return null;

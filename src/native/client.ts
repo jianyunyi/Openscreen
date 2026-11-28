@@ -11,12 +11,14 @@ import {
 	type AiEditionDocumentResult,
 	type AiEditionLlmConfig,
 	type AiEditionLlmDisconnectResult,
+	type AiEditionLlmPresetResult,
 	type AiEditionLlmProviderModelsResult,
 	type AiEditionLlmSnapshot,
 	type AiEditionMcpStatus,
 	type AiEditionProjectRecordingsResult,
 	type AiEditionProjectSummary,
 	type AiEditionRecordingsDisposal,
+	type AiEditionSaveLlmPresetInput,
 	type CursorCapabilities,
 	type CursorRecordingData,
 	type CursorTelemetryPoint,
@@ -260,11 +262,29 @@ export const nativeBridgeClient = {
 				action: "llm.disconnect",
 				payload: { providerId },
 			}),
-		llmListProviderModels: (providerId: string) =>
+		llmListProviderModels: (providerId: string, presetId?: string) =>
 			requireNativeBridgeData<AiEditionLlmProviderModelsResult>({
 				domain: "aiEdition",
 				action: "llm.listProviderModels",
-				payload: { providerId },
+				payload: { providerId, presetId },
+			}),
+		llmSavePreset: (preset: AiEditionSaveLlmPresetInput) =>
+			requireNativeBridgeData<AiEditionLlmPresetResult>({
+				domain: "aiEdition",
+				action: "llm.savePreset",
+				payload: { preset },
+			}),
+		llmActivatePreset: (presetId: string) =>
+			requireNativeBridgeData<AiEditionLlmPresetResult>({
+				domain: "aiEdition",
+				action: "llm.activatePreset",
+				payload: { presetId },
+			}),
+		llmDeletePreset: (presetId: string) =>
+			requireNativeBridgeData<AiEditionLlmPresetResult>({
+				domain: "aiEdition",
+				action: "llm.deletePreset",
+				payload: { presetId },
 			}),
 		mcpGetStatus: () =>
 			requireNativeBridgeData<AiEditionMcpStatus>({

@@ -297,9 +297,22 @@ function createShimBridgeClient() {
 		baseUrl?: string;
 		reasoningEffort?: string;
 		allowAgentEdits?: boolean;
+		presetId?: string;
+	};
+	type ShimLlmPreset = {
+		id: string;
+		name: string;
+		provider: string;
+		model: string;
+		baseUrl?: string;
+		reasoningEffort?: string;
+		allowAgentEdits?: boolean;
+		apiKey?: string;
+		updatedAt: number;
 	};
 	const credentialsByProvider = new Map<string, { apiKey: string }>();
 	let activeConfig: ShimLlmConfig | null = null;
+	let presetsList: ShimLlmPreset[] = [];
 	const llmStorageKey = "browser-shim-llm";
 	(() => {
 		try {
@@ -308,8 +321,10 @@ function createShimBridgeClient() {
 			const parsed = JSON.parse(raw) as {
 				config: ShimLlmConfig | null;
 				credentials: Record<string, { apiKey: string }>;
+				presets?: ShimLlmPreset[];
 			};
 			activeConfig = parsed.config ?? null;
+			presetsList = Array.isArray(parsed.presets) ? parsed.presets : [];
 			for (const [id, cred] of Object.entries(parsed.credentials ?? {})) {
 				credentialsByProvider.set(id, cred);
 			}
@@ -324,27 +339,38 @@ function createShimBridgeClient() {
 				JSON.stringify({
 					config: activeConfig,
 					credentials: Object.fromEntries(credentialsByProvider),
+					presets: presetsList,
 				}),
 			);
 		} catch {
 			// ponytail: same as saveToStorage
 		}
 	};
-	const buildLlmSnapshot = () => ({
-		config: activeConfig,
-		connectedProviders: [...credentialsByProvider.keys()],
-		availableProviders: PROVIDER_DEFINITIONS.map((d) => ({
-			id: d.id,
-			label: d.label,
-			authKind: d.authKind,
-		})),
-		credentialSummary: PROVIDER_DEFINITIONS.map((def) => ({
-			providerId: def.id,
-			connected: credentialsByProvider.has(def.id),
-			authKind: def.authKind,
-			credentialKind: credentialsByProvider.has(def.id) ? "api-key" : null,
-		})),
-	});
+	const buildLlmSnapshot = () => {
+		const presetConnected = new Set(
+			presetsList.filter((p) => Boolean(p.apiKey)).map((p) => p.provider),
+		);
+		const connectedSet = new Set([...credentialsByProvider.keys(), ...presetConnected]);
+		return {
+			config: activeConfig,
+			connectedProviders: [...connectedSet],
+			availableProviders: PROVIDER_DEFINITIONS.map((d) => ({
+				id: d.id,
+				label: d.label,
+				authKind: d.authKind,
+			})),
+			credentialSummary: PROVIDER_DEFINITIONS.map((def) => ({
+				providerId: def.id,
+				connected: connectedSet.has(def.id),
+				authKind: def.authKind,
+				credentialKind: connectedSet.has(def.id) ? "api-key" : null,
+			})),
+			presets: presetsList.map(({ apiKey: key, ...rest }) => ({
+				...rest,
+				hasApiKey: Boolean(key),
+			})),
+		};
+	};
 
 	// ponytail: chat sessions per project, persisted to localStorage so a
 	// reload doesn't blank the active conversation. Matches the real chat
@@ -606,6 +632,83 @@ function createShimBridgeClient() {
 			llmDisconnect: (providerId: string) => {
 				credentialsByProvider.delete(providerId);
 				if (activeConfig?.provider === providerId) activeConfig = null;
+				saveLlmState();
+				return Promise.resolve({ success: true, snapshot: buildLlmSnapshot() });
+			},
+			llmSavePreset: (input: {
+				id?: string;
+				name: string;
+				provider: string;
+				model: string;
+				baseUrl?: string;
+				reasoningEffort?: string;
+				allowAgentEdits?: boolean;
+				apiKey?: string;
+				clearApiKey?: boolean;
+				inheritProviderKey?: boolean;
+				activate?: boolean;
+			}) => {
+				const id = input.id?.trim() || `preset_${Math.random().toString(36).slice(2, 10)}`;
+				const existing = presetsList.find((p) => p.id === id);
+				const nextKey = input.clearApiKey
+					? undefined
+					: input.apiKey?.trim() ||
+						existing?.apiKey ||
+						(input.inheritProviderKey
+							? credentialsByProvider.get(input.provider)?.apiKey
+							: undefined);
+				const stored: ShimLlmPreset = {
+					id,
+					name: input.name.trim() || `${input.provider} · ${input.model}`,
+					provider: input.provider,
+					model: input.model,
+					baseUrl: input.baseUrl,
+					reasoningEffort: input.reasoningEffort,
+					allowAgentEdits: input.allowAgentEdits,
+					apiKey: nextKey,
+					updatedAt: Date.now(),
+				};
+				const idx = presetsList.findIndex((p) => p.id === id);
+				if (idx >= 0) presetsList[idx] = stored;
+				else presetsList.push(stored);
+				if (input.activate) {
+					activeConfig = {
+						provider: stored.provider,
+						model: stored.model,
+						baseUrl: stored.baseUrl,
+						reasoningEffort: stored.reasoningEffort,
+						allowAgentEdits: stored.allowAgentEdits,
+						presetId: stored.id,
+					};
+				}
+				saveLlmState();
+				const { apiKey: _k, ...pub } = stored;
+				return Promise.resolve({
+					success: true,
+					preset: { ...pub, hasApiKey: Boolean(_k) },
+					snapshot: buildLlmSnapshot(),
+				});
+			},
+			llmActivatePreset: (presetId: string) => {
+				const found = presetsList.find((p) => p.id === presetId);
+				if (!found) return Promise.resolve({ success: false, error: "Preset not found" });
+				activeConfig = {
+					provider: found.provider,
+					model: found.model,
+					baseUrl: found.baseUrl,
+					reasoningEffort: found.reasoningEffort,
+					allowAgentEdits: found.allowAgentEdits,
+					presetId: found.id,
+				};
+				saveLlmState();
+				return Promise.resolve({ success: true, snapshot: buildLlmSnapshot() });
+			},
+			llmDeletePreset: (presetId: string) => {
+				presetsList = presetsList.filter((p) => p.id !== presetId);
+				if (activeConfig?.presetId === presetId) {
+					const { presetId: _ignored, ...rest } = activeConfig;
+					activeConfig = rest;
+				}
 				saveLlmState();
 				return Promise.resolve({ success: true, snapshot: buildLlmSnapshot() });
 			},

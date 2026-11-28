@@ -268,3 +268,183 @@
 	--elev-pop: 0 8px 24px -8px rgba(0, 0, 0, 0.60);
 	--focus-ring: 0 0 0 3px rgba(16, 185, 129, 0.30);
 }
+
+/* ==========================================================================
+ * 纸雀 ZhiQue · MOMO Matte Charcoal Studio Theme (adopted 1:1 from momo-web-app)
+ * Light: Alabaster paper shell (#F1F2F4) + Crisp white 24px panels (#FFFFFF) + Sky Blue
+ * Dark (default hero): Pure Matte Black (#000000) + Charcoal 24px panels (#141517) + Ice Sky (#B9E2FA)
+ * ========================================================================== */
+:root:root {
+	color-scheme: light;
+	accent-color: var(--accent);
+	scrollbar-color: var(--border-hi) transparent;
+	interpolate-size: allow-keywords;
+
+	--brand-ink: #0c4a6e;
+	--brand-vermilion: #0284c7;
+	--brand-vermilion-soft: rgba(2, 132, 199, 0.10);
+	--brand-vermilion-border: rgba(2, 132, 199, 0.36);
+	--brand-paper: #f1f2f4;
+
+	--bg: #eef0f3;
+	--bg-grad: none;
+	--surface: #ffffff;
+	--surface-1: #f5f6f8;
+	--surface-2: #e9ecf0;
+	--surface-3: #dfe3e8;
+	--surface-hi: #ffffff;
+	--surface-warm: #f7f8fa;
+
+	--border: rgba(15, 23, 42, 0.08);
+	--border-soft: rgba(15, 23, 42, 0.055);
+	--border-hi: rgba(15, 23, 42, 0.16);
+	--border-dark: #0f172a;
+	--shell-rule: rgba(15, 23, 42, 0.07);
+	--shell-rule-soft: rgba(15, 23, 42, 0.05);
+
+	--fg: #0f172a;
+	--fg-2: #334155;
+	--fg-emphasis: #020617;
+	--muted: #64748b;
+	--muted-soft: #94a3b8;
+	--meta: #64748b;
+	--dim: #cbd5e1;
+
+	--brand: #0284c7;
+	--brand-lo: #0369a1;
+	--brand-glow: rgba(2, 132, 199, 0.25);
+	--brand-soft: rgba(2, 132, 199, 0.10);
+	--accent: #0284c7;
+	--accent-on: #ffffff;
+	--accent-soft: rgba(2, 132, 199, 0.12);
+	--accent-wash: rgba(2, 132, 199, 0.06);
+	--accent-border: rgba(2, 132, 199, 0.32);
+	--accent-ring: rgba(2, 132, 199, 0.28);
+	--accent-stripe: rgba(2, 132, 199, 0.30);
+
+	--playhead: #0284c7;
+	--playhead-glow: rgba(2, 132, 199, 0.52);
+	--playhead-shadow: rgba(2, 132, 199, 0.30);
+	--clip: #0ea5e9;
+
+	--danger: #e5482e;
+	--danger-lo: #c1321a;
+	--danger-soft: rgba(229, 72, 46, 0.10);
+	--danger-wash: rgba(229, 72, 46, 0.06);
+	--danger-hatch: rgba(229, 72, 46, 0.32);
+
+	--success: #0284c7;
+	--success-soft: rgba(2, 132, 199, 0.10);
+
+	--font-display: "Geist", "PingFang SC", "Microsoft YaHei UI", "HarmonyOS Sans SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+	--font-body: "Geist", "PingFang SC", "Microsoft YaHei UI", "HarmonyOS Sans SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+	--font-mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+
+	--elev-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
+	--elev-card-soft: 0 1px 2px rgba(15, 23, 42, 0.04);
+	--elev-pop: 0 18px 42px -12px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.06);
+	--focus-ring: 0 0 0 3px rgba(2, 132, 199, 0.22);
+	--stage-grid-dot: rgba(15, 23, 42, 0.08);
+	--momo-dot-bg: #f5f6f8;
+	--momo-dot-fg: rgba(15, 23, 42, 0.12);
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	accent-color: var(--accent);
+	scrollbar-color: var(--border-hi) transparent;
+
+	--brand-ink: #b9e2fa;
+	--brand-vermilion: #b9e2fa;
+	--brand-vermilion-soft: rgba(185, 226, 250, 0.14);
+	--brand-vermilion-border: rgba(185, 226, 250, 0.42);
+
+	/* Exact MOMO Screenshot Palette */
+	--bg: #000000;
+	--bg-grad: none;
+	--surface: #141517;
+	--surface-1: #1c1d20;
+	--surface-2: #27292d;
+	--surface-3: #2e3136;
+	--surface-hi: #282a2f;
+	--surface-warm: #18191c;
+
+	--fg-emphasis: #ffffff;
+	--border: rgba(255, 255, 255, 0.06);
+	--border-soft: rgba(255, 255, 255, 0.045);
+	--border-hi: rgba(255, 255, 255, 0.14);
+	--border-dark: #000000;
+	--shell-rule: rgba(255, 255, 255, 0.045);
+	--shell-rule-soft: rgba(255, 255, 255, 0.04);
+
+	--fg: #eceff2;
+	--fg-2: #d4d7dd;
+	--muted: #8e9299;
+	--meta: #5c6068;
+	--dim: #18191c;
+
+	--brand: #b9e2fa;
+	--brand-lo: #ccebfb;
+	--brand-glow: rgba(185, 226, 250, 0.28);
+	--brand-soft: rgba(185, 226, 250, 0.14);
+	--accent: #b9e2fa;
+	--accent-on: #090b0e;
+	--accent-soft: rgba(185, 226, 250, 0.16);
+	--accent-wash: rgba(185, 226, 250, 0.08);
+	--accent-border: rgba(185, 226, 250, 0.45);
+	--accent-ring: rgba(185, 226, 250, 0.34);
+	--accent-stripe: rgba(185, 226, 250, 0.34);
+
+	--playhead: #b9e2fa;
+	--playhead-glow: rgba(185, 226, 250, 0.78);
+	--playhead-shadow: rgba(185, 226, 250, 0.42);
+	--clip: #27292d;
+
+	--danger: #f48c8c;
+	--danger-lo: #e55c5c;
+	--danger-soft: rgba(244, 140, 140, 0.14);
+	--danger-wash: rgba(244, 140, 140, 0.08);
+	--danger-hatch: rgba(244, 140, 140, 0.38);
+
+	--success: #b9e2fa;
+	--success-soft: rgba(185, 226, 250, 0.14);
+
+	--elev-card: 0 2px 6px rgba(0, 0, 0, 0.45), 0 12px 28px -8px rgba(0, 0, 0, 0.65);
+	--elev-card-soft: 0 1px 3px rgba(0, 0, 0, 0.40);
+	--elev-pop: 0 20px 50px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
+	--focus-ring: 0 0 0 3px rgba(185, 226, 250, 0.32);
+	--stage-grid-dot: rgba(255, 255, 255, 0.075);
+	--momo-dot-bg: #0b0c0e;
+	--momo-dot-fg: rgba(255, 255, 255, 0.11);
+}
+
+/* ==========================================================================
+ * Baseline web platform layer (GoogleChrome/modern-web-guidance)
+ * ========================================================================== */
+::selection {
+	background: var(--accent-soft);
+	color: var(--fg-emphasis);
+}
+
+:where(input, textarea, select):not([type="range"]):user-invalid {
+	border-color: var(--danger);
+	box-shadow: 0 0 0 2px var(--danger-soft);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	::view-transition-old(editor-stage),
+	::view-transition-new(editor-stage),
+	::view-transition-old(provider-settings-body),
+	::view-transition-new(provider-settings-body) {
+		animation-duration: 210ms;
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}

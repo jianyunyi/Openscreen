@@ -66,6 +66,7 @@ import {
 } from "../ai-edition/chat-service";
 import type { CursorTelemetryReader } from "../ai-edition/deep-agent/service";
 import { DocumentService } from "../ai-edition/document-service";
+import { setHostedGatewayLicenseKey } from "../ai-edition/hosted-auth";
 import { LlmConfigStore } from "../ai-edition/llm-config-store";
 import { StylePresetService } from "../ai-edition/style-preset-service";
 import { AppSettingsStore } from "../app-settings";
@@ -4233,6 +4234,18 @@ export function registerIpcHandlers(
 			return { success: true };
 		} catch (error) {
 			console.error("Failed to open URL:", error);
+			return { success: false, error: String(error) };
+		}
+	});
+
+	ipcMain.handle("commercial:set-license-key", async (_, licenseKey: string | null) => {
+		try {
+			setHostedGatewayLicenseKey(
+				typeof licenseKey === "string" ? licenseKey : null,
+				app.getPath("userData"),
+			);
+			return { success: true };
+		} catch (error) {
 			return { success: false, error: String(error) };
 		}
 	});

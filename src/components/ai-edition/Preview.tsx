@@ -118,7 +118,7 @@ export function Preview({
 	// references it.
 	const previewSources = useMemo(() => {
 		const referenced: VideoSource[] = [];
-		for (const clip of [...clips].sort((a, b) => a.timelineStartSec - b.timelineStartSec)) {
+		for (const clip of clips.toSorted((a, b) => a.timelineStartSec - b.timelineStartSec)) {
 			if (referenced.some((source) => source.id === clip.assetId)) continue;
 			const source = videoSources.find((s) => s.id === clip.assetId);
 			if (source) referenced.push(source);

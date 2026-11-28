@@ -341,6 +341,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	openExternalUrl: (url: string) => {
 		return ipcRenderer.invoke("open-external-url", url);
 	},
+	setCommercialLicenseKey: (licenseKey: string | null) => {
+		return ipcRenderer.invoke("commercial:set-license-key", licenseKey);
+	},
 	// The star ask. The renderer reports that an export finished and is told yes or no; the
 	// counters, the take flag and the install channel stay in the main process.
 	openRepoPage: () => {

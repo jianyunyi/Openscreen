@@ -51,6 +51,41 @@ export interface SttModelDescriptor {
 }
 
 const MODEL_BASE = "https://huggingface.co";
+export const DEFAULT_HF_MIRROR_BASE = "https://hf-mirror.com";
+export const ZHIQUE_CDN_MODEL_BASE = "https://zhique.us.ci/models";
+
+/**
+ * Resolves the effective download URL for a given attempt.
+ * Prioritizes ZhiQue's high-speed Cloudflare R2/Edge CDN (https://zhique.us.ci/models)
+ * for unblocked, blazing-fast domestic downloads, with fallback to hf-mirror and huggingface.
+ */
+export function resolveDownloadUrl(
+	url: string,
+	attempt: number,
+	allowMirrorFallback: boolean,
+): string {
+	const customMirror = process.env.OPENSCREEN_HF_MIRROR?.trim().replace(/\/+$/, "");
+	if (customMirror && url.startsWith(`${MODEL_BASE}/`)) {
+		return attempt % 2 === 1 ? `${customMirror}${url.slice(MODEL_BASE.length)}` : url;
+	}
+
+	// Extract the model filename
+	const filename = url.split("/").pop();
+	if (
+		filename &&
+		(url.startsWith(`${MODEL_BASE}/`) || url.includes("releases/download/v0.0.0-ctc-aligners-1"))
+	) {
+		// Attempt 1 & 2: Direct from ZhiQue High-Speed Cloudflare CDN Mirror
+		if (attempt <= 2) {
+			return `${ZHIQUE_CDN_MODEL_BASE}/${filename}`;
+		}
+	}
+
+	if (!url.startsWith(`${MODEL_BASE}/`)) return url;
+	if (!allowMirrorFallback) return url;
+	// Alternate between hf-mirror.com and huggingface.co on later retries
+	return attempt % 2 === 1 ? `${DEFAULT_HF_MIRROR_BASE}${url.slice(MODEL_BASE.length)}` : url;
+}
 // ponytail: this is deliberately NOT "ggml-org/whisper.cpp" — that HF repo
 // (matching the GitHub org the engine now lives under) is access-gated and
 // returns 401 Unauthorized on every file, confirmed by curl. whisper.cpp's
@@ -252,6 +287,7 @@ async function fetchWithRetry(
 	fetcher: typeof fetch,
 	signal?: AbortSignal,
 	waiting: (yes: boolean) => void = () => undefined,
+	allowMirrorFallback = false,
 ): Promise<Response> {
 	let lastErr: unknown;
 	const backoff = async (ms: number) => {
@@ -260,8 +296,9 @@ async function fetchWithRetry(
 		waiting(false);
 	};
 	for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+		const candidateUrl = resolveDownloadUrl(url, attempt, allowMirrorFallback);
 		try {
-			const res = await fetcher(url, {
+			const res = await fetcher(candidateUrl, {
 				headers: { "user-agent": "openscreen-stt" },
 				signal,
 			});
@@ -347,8 +384,12 @@ async function ensureFile(
 	};
 	try {
 		arm();
-		const res = await fetchWithRetry(fileUrl, fetcher, controller.signal, (waiting) =>
-			arm(!waiting),
+		const res = await fetchWithRetry(
+			fileUrl,
+			fetcher,
+			controller.signal,
+			(waiting) => arm(!waiting),
+			!options.fetcher,
 		);
 		let downloaded = 0;
 		const source = Readable.fromWeb(res.body as never);

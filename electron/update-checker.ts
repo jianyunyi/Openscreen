@@ -1,6 +1,5 @@
-const LATEST_RELEASE_API = "https://api.github.com/repos/getopenscreen/openscreen/releases/latest";
-const RELEASES_API = "https://api.github.com/repos/getopenscreen/openscreen/releases?per_page=30";
-const OFFICIAL_RELEASE_PREFIX = "/getopenscreen/openscreen/releases/tag/";
+const LATEST_RELEASE_API = "https://zhique.us.ci/api/releases/latest";
+const OFFICIAL_RELEASE_HOST = "zhique.us.ci";
 
 interface ReleaseResponse {
 	ok: boolean;
@@ -78,29 +77,14 @@ export function compareVersions(left: string, right: string): number {
 	return comparePrerelease(a.prerelease, b.prerelease);
 }
 
-function officialReleaseUrl(value: string, tag: string): string {
+function officialReleaseUrl(value: string): string {
 	let url: URL;
 	try {
 		url = new URL(value);
 	} catch {
 		throw new Error("untrusted release URL");
 	}
-	const encodedTag = url.pathname.slice(OFFICIAL_RELEASE_PREFIX.length);
-	let decodedTag = "";
-	try {
-		decodedTag = decodeURIComponent(encodedTag);
-	} catch {
-		throw new Error("untrusted release URL");
-	}
-	if (
-		url.protocol !== "https:" ||
-		url.hostname !== "github.com" ||
-		url.port !== "" ||
-		!url.pathname.startsWith(OFFICIAL_RELEASE_PREFIX) ||
-		decodedTag !== tag ||
-		url.search !== "" ||
-		url.hash !== ""
-	) {
+	if (url.protocol !== "https:" || url.hostname !== OFFICIAL_RELEASE_HOST || url.port !== "") {
 		throw new Error("untrusted release URL");
 	}
 	return url.toString();
@@ -120,33 +104,35 @@ export type UpdateCheckResult =
 	  };
 
 interface Release {
-	tag_name: string;
-	html_url: string;
+	version: string;
+	releaseUrl: string;
 }
 
 function asRelease(payload: unknown, allowPrerelease: boolean): Release {
 	const fields = payload as Record<string, unknown>;
+	const rawVersion = typeof fields?.version === "string" ? fields.version : fields?.tag_name;
+	const rawUrl = typeof fields?.releaseUrl === "string" ? fields.releaseUrl : fields?.html_url;
 	if (
 		typeof payload !== "object" ||
 		payload === null ||
-		typeof fields.tag_name !== "string" ||
-		typeof fields.html_url !== "string" ||
+		typeof rawVersion !== "string" ||
+		typeof rawUrl !== "string" ||
 		fields.draft !== false ||
 		(allowPrerelease ? typeof fields.prerelease !== "boolean" : fields.prerelease !== false)
 	) {
-		throw new Error("invalid GitHub release response");
+		throw new Error("invalid release feed response");
 	}
-	return payload as Release;
+	return { version: rawVersion, releaseUrl: rawUrl };
 }
 
 function newestRelease(payload: unknown): Release {
 	if (!Array.isArray(payload) || payload.length === 0) {
-		throw new Error("invalid GitHub release response");
+		throw new Error("invalid release feed response");
 	}
 	return payload
 		.map((entry) => asRelease(entry, true))
 		.reduce((newest, release) =>
-			compareVersions(release.tag_name, newest.tag_name) > 0 ? release : newest,
+			compareVersions(release.version, newest.version) > 0 ? release : newest,
 		);
 }
 
@@ -156,21 +142,20 @@ export async function checkLatestRelease(options: {
 	signal?: AbortSignal;
 }): Promise<UpdateCheckResult> {
 	const current = parseVersion(options.currentVersion);
-	// releases/latest only ever resolves to a stable release, so an RC would never be offered the
-	// next RC (#1447). An RC tester opted into prereleases: compare against them too.
 	const onPrerelease = current.prerelease.length > 0;
-	const response = await options.fetchLatest(onPrerelease ? RELEASES_API : LATEST_RELEASE_API, {
+	const response = await options.fetchLatest(LATEST_RELEASE_API, {
 		headers: {
-			Accept: "application/vnd.github+json",
-			"X-GitHub-Api-Version": "2022-11-28",
+			Accept: "application/json",
 		},
 		...(options.signal ? { signal: options.signal } : {}),
 	});
-	if (!response.ok) throw new Error(`GitHub release check failed (${response.status})`);
+	if (!response.ok) throw new Error(`Release check failed (${response.status})`);
 
 	const payload = await response.json();
-	const release = onPrerelease ? newestRelease(payload) : asRelease(payload, false);
-	const latest = parseVersion(release.tag_name);
+	const release = Array.isArray(payload)
+		? newestRelease(payload)
+		: asRelease(payload, onPrerelease);
+	const latest = parseVersion(release.version);
 	const comparison = compareVersions(latest.normalized, current.normalized);
 	if (comparison <= 0) {
 		return {
@@ -184,6 +169,6 @@ export async function checkLatestRelease(options: {
 		kind: "available",
 		currentVersion: current.normalized,
 		latestVersion: latest.normalized,
-		releaseUrl: officialReleaseUrl(release.html_url, release.tag_name),
+		releaseUrl: officialReleaseUrl(release.releaseUrl),
 	};
 }

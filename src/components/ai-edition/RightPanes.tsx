@@ -1752,6 +1752,7 @@ const TranscriptWord = memo(function TranscriptWord({
 				onKeyDown={(event) => {
 					event.stopPropagation();
 					if (event.key === "Enter") {
+						if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
 						event.preventDefault();
 						commitDraft();
 					} else if (event.key === "Escape") {
@@ -2064,6 +2065,7 @@ function InsertionField({
 			onKeyDown={(event) => {
 				event.stopPropagation();
 				if (event.key === "Enter") {
+					if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
 					event.preventDefault();
 					onCommit();
 				} else if (event.key === "Escape") {
@@ -2180,7 +2182,7 @@ function findCollapsedDeletionWordId(
 	for (const wordNode of wordNodes) {
 		(range.comparePoint(wordNode, 0) <= 0 ? before : after).push(wordNode);
 	}
-	const pool = direction === "backward" ? [...before].reverse() : after;
+	const pool = direction === "backward" ? before.toReversed() : after;
 	return pool.find((wordNode) => isKept(wordNode.dataset.wordId ?? null))?.dataset.wordId ?? null;
 }
 

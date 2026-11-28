@@ -5,11 +5,8 @@
 
 .app {
 	display: grid;
-	/* Single column pinned to the window width. Without an explicit column the
-	   implicit `auto` track is sized to its widest row's content, so any wide
-	   child (e.g. a long clip's timeline) would stretch the grid past the window
-	   and push the top bar's right-side buttons off-screen. minmax(0,1fr) caps it. */
-	grid-template-columns: minmax(0, 1fr);
+	/* Slim 68px MOMO navigation rail + main fluid workspace column */
+	grid-template-columns: 68px minmax(0, 1fr);
 	height: 100vh;
 	width: 100%;
 	min-width: 0;
@@ -31,30 +28,21 @@
 }
 
 /* ─── TOP BAR ──────────────────────────────────────────────────────── */
-/* Every slot on the left half is width-STABLE by construction: the chat toggle
-   reserves its box even in the modes that don't have one, the project name and
-   the save state are fixed-size regardless of the string inside them. Without
-   that, hiding a button, renaming a project or simply typing (saved → unsaved)
-   re-flowed the whole bar and slid the mode switch sideways. */
 .topbar {
+	grid-column: 2;
 	grid-row: 1;
 	display: flex;
 	align-items: center;
 	gap: var(--topbar-gap);
-	--topbar-gap: 14px;
-	--topbar-icon: 32px;
-	--topbar-project-w: 180px;
-	/* The topbar doubles as the window titlebar, so it keeps clear of the native
-	   window controls: the macOS traffic lights (--titlebar-inset-left, injected
-	   per-platform by the main process) on the left, and the Windows/Linux Window
-	   Controls Overlay on the right. `titlebar-area-width` is 100vw minus the
-	   overlay; without an overlay both terms fall back to a plain 18px gutter. */
-	padding-left: calc(18px + var(--titlebar-inset-left, 0px));
+	--topbar-gap: 10px;
+	--topbar-icon: 34px;
+	--topbar-project-w: 184px;
+	padding-left: calc(4px + var(--titlebar-inset-left, 0px));
 	padding-right: calc(
-		18px + 100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px)
+		14px + 100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px)
 	);
-	background: transparent;
-	border-bottom: 1px solid var(--shell-rule-soft);
+	background: var(--bg);
+	border-bottom: 0;
 	min-width: 0;
 	-webkit-app-region: drag;
 	app-region: drag;
@@ -171,6 +159,17 @@
 	box-shadow: var(--elev-pop);
 	z-index: 60;
 }
+@media (prefers-reduced-motion: no-preference) {
+	.appMenu {
+		transition: opacity 150ms var(--ease), translate 150ms var(--ease), scale 150ms var(--ease);
+		transform-origin: top left;
+		@starting-style {
+			opacity: 0;
+			translate: 0 -4px;
+			scale: 0.98;
+		}
+	}
+}
 .appMenuRow {
 	display: flex;
 	align-items: center;
@@ -226,7 +225,8 @@
 	max-height: 220px;
 	overflow-y: auto;
 	padding-left: 25px;
-	scrollbar-width: thin;
+	scrollbar-width: auto;
+	scrollbar-color: var(--border-hi) transparent;
 }
 .appMenuSub .appMenuRow[aria-checked="true"] {
 	color: var(--accent);
@@ -242,7 +242,7 @@
 	height: var(--topbar-icon);
 	display: grid;
 	place-items: center;
-	border-radius: 9px;
+	border-radius: 9999px;
 	color: var(--muted);
 	background: transparent;
 	border: 0;
@@ -350,20 +350,23 @@
    "Enregistrement" next to "Médias" — and the hover/selected plate is the same
    box on all three. */
 .modeSwitch {
+	position: relative;
 	margin: 0 auto;
 	display: inline-grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	align-items: center;
-	gap: 2px;
+	gap: 3px;
 	padding: 3px;
-	background: var(--surface-1);
+	background: color-mix(in oklab, var(--fg) 5%, var(--surface-1));
 	border: 1px solid var(--border);
 	border-radius: 12px;
 	flex-shrink: 0;
 	min-width: fit-content;
 }
 .modeSwitch button {
-	padding: 5px 16px;
+	position: relative;
+	z-index: 1;
+	padding: 5px 18px;
 	white-space: nowrap;
 	border: 0;
 	border-radius: 9px;
@@ -372,16 +375,9 @@
 	font-size: 13px;
 	font-weight: 500;
 	cursor: pointer;
-	transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
-	/* Label and a hidden BOLD copy of it share one cell. Selecting a tab switches
-	   the label to 600, which is wider than the 500 it was — enough to resize the
-	   widest column and shift the whole control. Reserving the bold width up front
-	   makes each button the same size selected, hovered or idle. */
+	transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease), box-shadow var(--motion-fast) var(--ease);
 	display: grid;
 	grid-template-areas: "label";
-	/* minmax(0,…) so the cell can be narrower than the text: without it the inner
-	   column sizes to the label and the button just clips it mid-glyph, instead of
-	   letting the label ellipsise. */
 	grid-template-columns: minmax(0, 1fr);
 	place-items: center;
 	min-width: 0;
@@ -406,34 +402,96 @@
 	white-space: nowrap;
 }
 .modeSwitch button[aria-selected="true"] {
-	background: var(--surface-3);
+	anchor-name: --active-mode-tab;
+	background: var(--surface-hi);
 	color: var(--fg-emphasis);
 	font-weight: 600;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14), inset 0 -2px 0 var(--brand-vermilion, var(--accent));
+}
+@supports (position-anchor: --active-mode-tab) {
+	.modeSwitch::before {
+		content: "";
+		position: absolute;
+		position-anchor: --active-mode-tab;
+		inset-block-start: anchor(self-start);
+		inset-block-end: anchor(self-end);
+		inset-inline-start: anchor(self-start);
+		inset-inline-end: anchor(self-end);
+		border-radius: 9px;
+		background: var(--surface-hi);
+		border: 1px solid var(--border-hi);
+		box-shadow:
+			0 2px 6px rgba(0, 0, 0, 0.14),
+			inset 0 1px 0 rgba(255, 255, 255, 0.08),
+			inset 0 -2px 0 var(--brand-vermilion, var(--accent));
+		pointer-events: none;
+		z-index: 0;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.modeSwitch::before {
+			transition: inset 220ms cubic-bezier(0.2, 0.85, 0.25, 1);
+		}
+	}
+	.modeSwitch button[aria-selected="true"] {
+		background: transparent;
+		box-shadow: none;
+	}
+}
+.toolCluster {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px;
+	border-radius: 11px;
+	background: color-mix(in oklab, var(--fg) 4%, var(--surface-1));
+	border: 1px solid var(--border-soft);
+	flex-shrink: 0;
+}
+.themeToggleBtn {
+	width: 36px;
+	height: 36px;
+	display: grid;
+	place-items: center;
+	border-radius: 9999px;
+	border: 1px solid var(--border);
+	background: var(--surface-warm);
+	color: var(--fg-2);
+	cursor: pointer;
+	flex-shrink: 0;
+	transition: border-color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+}
+.themeToggleBtn:hover {
+	border-color: var(--accent-border);
+	background: var(--surface-2);
+	color: var(--fg-emphasis);
 }
 .exportBtn {
 	display: inline-flex;
 	align-items: center;
 	gap: 7px;
-	height: var(--topbar-icon);
-	padding: 0 14px;
-	border-radius: 10px;
+	height: 36px;
+	padding: 0 22px;
+	border-radius: 9999px;
 	background: var(--accent);
 	color: var(--accent-on);
-	border: 1px solid var(--accent);
-	font-size: 13px;
+	border: 0;
+	font-size: 13.5px;
 	font-weight: 600;
 	cursor: pointer;
 	flex-shrink: 0;
-	box-shadow: 0 4px 14px -4px var(--brand-glow);
-	transition: background var(--motion-fast) var(--ease);
+	transition: background-color 170ms var(--ease), transform 140ms var(--ease), box-shadow 200ms var(--ease);
 }
-.exportBtn:hover {
+.exportBtn:hover:not(:disabled) {
 	background: var(--brand-lo);
+	box-shadow: 0 0 22px var(--brand-glow);
+}
+.exportBtn:active:not(:disabled) {
+	transform: scale(0.96);
 }
 .exportBtn:disabled {
-	opacity: 0.5;
+	opacity: 0.45;
 	cursor: not-allowed;
+	box-shadow: none;
 }
 /* Present only while an update waits, so it is quieter than Export: a tint, not a fill. */
 .updateBtn {
@@ -454,6 +512,72 @@
 }
 .updateBtn:hover {
 	border-color: var(--update);
+}
+
+/* ─── 纸雀 Origami Frame accents ───
+   Pine is the action colour (Export, selected mode); Tally Vermilion is the one warm mark —
+   the "tally" notch under the selected mode, and the Pro upsell while unactivated. */
+.brand .name {
+	font-family: var(--font-display);
+	letter-spacing: 0.02em;
+}
+.proBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: var(--topbar-icon);
+	padding: 0 11px;
+	border-radius: 9px;
+	font-size: 12.5px;
+	font-weight: 600;
+	cursor: pointer;
+	flex-shrink: 0;
+	border: 1px solid var(--brand-vermilion-border, rgba(229, 72, 46, 0.38));
+	background: var(--brand-vermilion-soft, rgba(229, 72, 46, 0.1));
+	color: var(--brand-vermilion, #e5482e);
+	transition:
+		background var(--motion-fast) var(--ease),
+		border-color var(--motion-fast) var(--ease);
+}
+.proBtn:hover {
+	border-color: var(--brand-vermilion, #e5482e);
+}
+.proBtn[data-pro="true"] {
+	border-color: var(--accent-border);
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.proBtn[data-pro="true"]:hover {
+	border-color: var(--accent);
+}
+.langToggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: var(--topbar-icon);
+	padding: 0 10px;
+	border-radius: 9px;
+	border: 1px solid var(--border);
+	background: var(--surface-1);
+	color: var(--muted);
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	font-weight: 600;
+	cursor: pointer;
+	flex-shrink: 0;
+	transition: border-color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease);
+}
+.langToggle:hover {
+	border-color: var(--accent-border);
+	background: var(--surface-2);
+}
+.langToggle span[data-active="true"] {
+	color: var(--fg-emphasis);
+}
+.langToggleDivider {
+	width: 1px;
+	height: 11px;
+	background: var(--border-hi);
 }
 
 /* ─── Responsive topbar rules ─── */
@@ -525,11 +649,13 @@
 		max-width: 70px;
 	}
 	.exportLabel,
-	.updateLabel {
+	.updateLabel,
+	.proLabel {
 		display: none;
 	}
 	.exportBtn,
-	.updateBtn {
+	.updateBtn,
+	.proBtn {
 		padding: 0;
 		width: var(--topbar-icon);
 		justify-content: center;
@@ -539,8 +665,11 @@
 /* ─── BODY ─────────────────────────────────────────────────────────── */
 .body {
 	position: relative;
+	grid-column: 2;
 	grid-row: 2;
 	display: grid;
+	gap: 14px;
+	padding: 0 14px 14px 0;
 	min-height: 0;
 	min-width: 0;
 }
@@ -579,6 +708,7 @@
 	flex-direction: column;
 	min-height: 0;
 	min-width: 0;
+	container-type: inline-size;
 	background: var(--surface);
 	border-right: 1px solid var(--border);
 	overflow: hidden;
@@ -588,11 +718,30 @@
 	min-width: 0;
 	min-height: 0;
 	overflow: hidden;
-	/* The inspector takes a little more of a wide stage and never less than 300px, which is what
-	   its rows are laid out for. One value for the panel and for the room the preview leaves it. */
+	view-transition-name: editor-stage;
 	container-type: inline-size;
-	--inspector-w: clamp(300px, 22cqw, 380px);
-	background: radial-gradient(ellipse 68% 54% at 52% 32%, var(--surface-1) 0%, var(--bg) 66%);
+	--inspector-w: 256px;
+	border-radius: 24px;
+	background: var(--surface);
+	border: 1px solid var(--border-soft);
+}
+.momoViewportInner {
+	position: absolute;
+	inset: 0;
+	border-radius: 24px;
+	overflow: hidden;
+	background: color-mix(in oklab, var(--bg) 35%, var(--surface));
+}
+.timelineDock {
+	position: relative;
+	grid-column: 2;
+	grid-row: 3;
+	margin: 0 14px 14px 0;
+	min-height: 0;
+	background: var(--surface);
+	border: 1px solid var(--border-soft);
+	border-radius: 24px;
+	overflow: hidden;
 }
 
 /* ─── FLOATING INSPECTOR + FACET RAIL ──────────────────────────────── */
@@ -601,28 +750,38 @@
    margin down to just above the timeline. */
 .inspectorWrap {
 	position: absolute;
-	top: 20px;
-	right: 20px;
-	bottom: 20px;
+	top: 16px;
+	right: 16px;
+	bottom: 16px;
 	display: flex;
 	align-items: flex-start;
-	gap: 10px;
+	gap: 8px;
 	z-index: 20;
 	pointer-events: none;
 }
 .inspector {
 	pointer-events: auto;
-	width: var(--inspector-w, 300px);
+	width: var(--inspector-w, 304px);
 	max-height: 100%;
+	container-type: inline-size;
 	display: flex;
 	flex-direction: column;
-	background: var(--surface-1);
-	border: 1px solid var(--border);
-	border-radius: 16px;
-	box-shadow: var(--elev-pop);
+	background: color-mix(in oklab, var(--surface) 90%, transparent);
+	border: 1px solid var(--border-hi);
+	border-radius: 18px;
+	box-shadow: var(--elev-pop), inset 0 1px 0 color-mix(in oklab, var(--fg-emphasis) 7%, transparent);
 	overflow: hidden;
-	backdrop-filter: blur(18px);
-	-webkit-backdrop-filter: blur(18px);
+	backdrop-filter: blur(22px);
+	-webkit-backdrop-filter: blur(22px);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.inspector {
+		transition: opacity 180ms var(--ease), translate 180ms var(--ease);
+		@starting-style {
+			opacity: 0;
+			translate: 8px 0;
+		}
+	}
 }
 .inspector :global(.pane) {
 	display: flex;
@@ -636,32 +795,33 @@
 	align-items: center;
 	gap: 4px;
 	padding: 6px;
-	background: var(--surface-1);
-	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--surface) 92%, transparent);
+	border: 1px solid var(--border-hi);
 	border-radius: 14px;
 	box-shadow: var(--elev-pop);
-	backdrop-filter: blur(18px);
-	-webkit-backdrop-filter: blur(18px);
+	backdrop-filter: blur(20px);
+	-webkit-backdrop-filter: blur(20px);
 }
 .facetRail button {
-	width: 38px;
-	height: 38px;
+	width: 36px;
+	height: 36px;
 	display: grid;
 	place-items: center;
-	border-radius: 10px;
+	border-radius: 9px;
 	color: var(--muted);
 	background: transparent;
-	border: 0;
+	border: 1px solid transparent;
 	cursor: pointer;
-	transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+	transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
 }
 .facetRail button:hover {
-	background: var(--surface-3);
+	background: var(--surface-2);
 	color: var(--fg);
 }
 .facetRail button[aria-pressed="true"] {
 	color: var(--accent);
 	background: var(--accent-soft);
+	border-color: var(--accent-border);
 }
 
 /* ─── TIMELINE FOOTER ──────────────────────────────────────────────── */
@@ -731,8 +891,9 @@
 	display: grid;
 	gap: 14px;
 	padding-bottom: 14px;
-	scrollbar-width: thin;
+	scrollbar-width: auto;
 	scrollbar-color: var(--border-hi) transparent;
+	scrollbar-gutter: stable;
 }
 .mediaCard {
 	display: flex;
@@ -744,6 +905,8 @@
 	overflow: hidden;
 	cursor: grab;
 	text-align: left;
+	content-visibility: auto;
+	contain-intrinsic-size: auto 180px;
 	transition: border-color var(--motion-fast) var(--ease), transform var(--motion-base) var(--ease),
 		box-shadow var(--motion-base) var(--ease);
 }
@@ -836,8 +999,9 @@
 	border: 1px solid var(--border);
 	border-radius: 16px;
 	overflow-y: auto;
-	scrollbar-width: thin;
+	scrollbar-width: auto;
 	scrollbar-color: var(--border-hi) transparent;
+	scrollbar-gutter: stable;
 }
 
 /* ─── REC STAGE ────────────────────────────────────────────────────── */
@@ -956,10 +1120,11 @@
 	border: 1px solid var(--border);
 	border-radius: 16px;
 	overflow-y: auto;
-	scrollbar-width: thin;
+	scrollbar-width: auto;
 	scrollbar-color: var(--border-hi) transparent;
+	scrollbar-gutter: stable;
 }
-@media (max-width: 760px) {
+@container (max-width: 760px) {
 	.recCols {
 		flex-direction: column;
 		overflow-y: auto;
@@ -1215,8 +1380,9 @@
 	display: grid;
 	grid-template-columns: 1fr 1fr;
 	gap: 14px;
-	scrollbar-width: thin;
+	scrollbar-width: auto;
 	scrollbar-color: var(--border-hi) transparent;
+	scrollbar-gutter: stable;
 }
 .sourceModalEmpty {
 	grid-column: 1 / -1;
@@ -1366,7 +1532,9 @@
 	/* Room above AND below the 34px play button: at 40px it sat on the bottom rule. */
 	height: 48px;
 	flex-shrink: 0;
+	background: color-mix(in oklab, var(--surface) 92%, var(--surface-1));
 	border-bottom: 1px solid var(--shell-rule-soft);
+	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg-emphasis) 5%, transparent);
 }
 .tlTools {
 	/* Both side groups take an equal share of the row, so the transport between
@@ -1433,6 +1601,7 @@
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
+	background: color-mix(in oklab, var(--bg) 52%, var(--surface));
 }
 /* Fixed ruler header — the ruler ticks sit here, pinned right under the toolbar
    so they move with the header (not with the scrolling tracks) when the panel is
@@ -1536,18 +1705,15 @@
    would give four hard corners, a radius alone no point. */
 .tlPlayheadHead {
 	position: absolute;
-	top: 0;
+	top: 3px;
 	left: 50%;
 	transform: translate(-50%, -100%);
-	width: var(--playhead-head-w);
-	height: var(--playhead-head-h);
+	width: 9px;
+	height: 9px;
 	box-sizing: border-box;
 	background: var(--playhead);
-	border-radius: 4px;
-	/* 67% keeps the point ~6px tall whatever --playhead-head-h is; the extra
-	   height all goes to the rectangular top. */
-	clip-path: polygon(0% 0%, 100% 0%, 100% 67%, 50% 100%, 0% 67%);
-	filter: drop-shadow(0 1px 3px var(--playhead-shadow));
+	clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+	filter: drop-shadow(0 0 6px var(--playhead-shadow));
 }
 /* Ruler ticks are positioned absolutely at their real time, not spread evenly
    by a flex row — that's what keeps a label under the frame it names once the
@@ -1585,10 +1751,12 @@
 }
 .tlLane {
 	position: relative;
-	height: 24px;
+	height: 26px;
 	margin-bottom: 5px;
-	border-radius: 8px;
-	background: var(--surface-1);
+	border-radius: 10px;
+	background: color-mix(in oklab, var(--bg) 52%, var(--surface));
+	border: 1px solid var(--border-soft);
+	box-sizing: border-box;
 }
 .laneEmpty {
 	position: absolute;
@@ -2237,4 +2405,420 @@
 	height: 10px;
 	border-radius: 999px;
 	background: var(--danger);
+}
+
+/* ─── MOMO 1:1 Left Rail, Docked Inspector & Right Prompt Deck ──────── */
+.momoRail {
+	grid-column: 1;
+	grid-row: 1 / -1;
+	width: 68px;
+	height: 100%;
+	background: var(--bg);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: space-between;
+	padding: 12px 0 14px;
+	user-select: none;
+	z-index: 20;
+}
+.momoRailGroup {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+}
+.momoRailBrand {
+	width: 42px;
+	height: 42px;
+	border-radius: 13px;
+	background: var(--surface-warm);
+	border: 1px solid var(--border);
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	margin-bottom: 14px;
+	transition: background-color 160ms var(--ease), transform 140ms var(--ease);
+}
+.momoRailBrand:hover {
+	background: var(--surface-2);
+}
+.momoRailBrand:active {
+	transform: scale(0.95);
+}
+.momoRailBrand img {
+	width: 24px;
+	height: 24px;
+	object-fit: contain;
+}
+.momoRailNav {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+}
+.momoRailItem {
+	width: 56px;
+	padding: 7px 4px;
+	border-radius: 14px;
+	border: 0;
+	background: transparent;
+	color: var(--muted);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	cursor: pointer;
+	transition: background-color 160ms var(--ease), color 160ms var(--ease), transform 140ms var(--ease);
+}
+.momoRailItem:hover {
+	background: color-mix(in oklab, var(--fg) 5%, transparent);
+	color: var(--fg);
+}
+.momoRailItem.isActive {
+	background: var(--surface);
+	color: var(--fg-emphasis);
+}
+.momoRailItem.isActive svg {
+	color: var(--accent);
+}
+.momoRailItem span {
+	font-size: 10px;
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+}
+.momoRailAvatar {
+	width: 36px;
+	height: 36px;
+	border-radius: 11px;
+	border: 1px solid var(--border-hi);
+	background: var(--surface-1);
+	color: var(--muted);
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	margin-top: 2px;
+	transition: border-color 160ms var(--ease), color 160ms var(--ease), background-color 160ms var(--ease);
+}
+.momoRailAvatar:hover,
+.momoRailAvatar.isPro {
+	border-color: var(--accent-border);
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+/* Left Docked Inspector (Style / Layout / Audio / Cursor / Transcript) */
+.momoInspectorDock {
+	min-width: 0;
+	min-height: 0;
+	height: 100%;
+	background: var(--surface);
+	border: 1px solid var(--border-soft);
+	border-radius: 24px;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+.momoFacetStrip {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 12px 12px 8px;
+	flex-shrink: 0;
+	border-bottom: 1px solid var(--border-soft);
+}
+.momoFacetTab {
+	flex: 1;
+	height: 32px;
+	border-radius: 9999px;
+	border: 0;
+	background: transparent;
+	color: var(--muted);
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	transition: background-color 160ms var(--ease), color 160ms var(--ease);
+}
+.momoFacetTab:hover {
+	background: var(--surface-2);
+	color: var(--fg);
+}
+.momoFacetTab.isActive {
+	background: var(--surface-hi);
+	color: var(--accent);
+	box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+.momoInspectorBody {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+.momoInspectorBody :global(.pane) {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	height: 100%;
+}
+
+/* Right AI / Output Panel (MOMO PromptPanel + ChatStripPanel) */
+.momoRightWrap {
+	position: relative;
+	min-width: 0;
+	min-height: 0;
+	height: 100%;
+	display: flex;
+}
+.chatResizeHandleMomo {
+	position: absolute;
+	left: -8px;
+	top: 12px;
+	bottom: 12px;
+	width: 8px;
+	cursor: col-resize;
+	z-index: 25;
+}
+.agentMomo {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	height: 100%;
+	background: var(--surface);
+	border: 1px solid var(--border-soft);
+	border-radius: 24px;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+}
+.momoRightPanel {
+	min-width: 0;
+	min-height: 0;
+	height: 100%;
+	background: var(--surface);
+	border: 1px solid var(--border-soft);
+	border-radius: 24px;
+	padding: 14px;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 14px;
+	overflow-y: auto;
+}
+.momoSegmented {
+	padding: 4px;
+	border-radius: 9999px;
+	background: var(--surface-1);
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 3px;
+}
+.momoSegmentedBtn {
+	height: 36px;
+	border-radius: 9999px;
+	border: 0;
+	background: transparent;
+	color: var(--muted);
+	font: 500 12.5px/1 var(--font-body);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	cursor: pointer;
+	transition: background-color 160ms var(--ease), color 160ms var(--ease);
+}
+.momoSegmentedBtn:hover {
+	color: var(--fg);
+}
+.momoSegmentedBtn.isActive {
+	background: var(--surface-hi);
+	color: var(--fg-emphasis);
+}
+.momoCheckBadge {
+	width: 17px;
+	height: 17px;
+	border-radius: 9999px;
+	background: var(--accent);
+	color: var(--accent-on);
+	display: inline-grid;
+	place-items: center;
+	flex-shrink: 0;
+}
+.momoCheckBadgeSm {
+	width: 15px;
+	height: 15px;
+	border-radius: 9999px;
+	background: var(--accent);
+	color: var(--accent-on);
+	display: inline-grid;
+	place-items: center;
+	flex-shrink: 0;
+}
+.momoPromptCard {
+	flex: 1;
+	min-height: 168px;
+	border-radius: 20px;
+	background: var(--surface-1);
+	padding: 10px;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 10px;
+}
+.momoDotMatrixWrap {
+	flex: 1;
+	border-radius: 15px;
+	background-color: var(--momo-dot-bg);
+	background-image: radial-gradient(var(--momo-dot-fg) 1px, transparent 1px);
+	background-size: 10px 10px;
+	background-position: 4px 4px;
+	border: 1px solid var(--border-soft);
+	display: flex;
+	transition: border-color 160ms var(--ease);
+}
+.momoDotMatrixWrap:focus-within {
+	border-color: var(--accent-border);
+}
+.momoDotMatrixWrap textarea {
+	width: 100%;
+	height: 100%;
+	min-height: 112px;
+	background: transparent;
+	border: 0;
+	padding: 12px 14px;
+	font: 400 13px/1.6 var(--font-body);
+	color: var(--fg);
+	resize: none;
+	outline: none;
+}
+.momoDotMatrixWrap textarea::placeholder {
+	color: var(--muted);
+}
+.momoPromptActions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0 2px;
+}
+.momoPromptActionGroup {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.momoCircleBtn {
+	width: 34px;
+	height: 34px;
+	border-radius: 9999px;
+	border: 0;
+	background: var(--surface-2);
+	color: var(--fg-2);
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	transition: background-color 150ms var(--ease), color 150ms var(--ease);
+}
+.momoCircleBtn:hover {
+	background: var(--surface-3);
+	color: var(--fg-emphasis);
+}
+.momoSendCircle {
+	width: 36px;
+	height: 36px;
+	border-radius: 9999px;
+	border: 0;
+	background: var(--accent);
+	color: var(--accent-on);
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	transition: background-color 160ms var(--ease), transform 140ms var(--ease), box-shadow 180ms var(--ease);
+}
+.momoSendCircle:hover {
+	background: var(--brand-lo);
+	box-shadow: 0 0 18px var(--brand-glow);
+}
+.momoSendCircle:active {
+	transform: scale(0.95);
+}
+.momoSection {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.momoSectionTitle {
+	font: 500 13px/1.2 var(--font-body);
+	color: var(--fg);
+	padding: 0 2px;
+}
+.momoFormatGrid {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 6px;
+}
+.momoFormatChip {
+	height: 40px;
+	border-radius: 12px;
+	border: 0;
+	background: var(--surface-1);
+	color: var(--muted);
+	font: 500 12px/1 var(--font-mono);
+	font-variant-numeric: tabular-nums;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	cursor: pointer;
+	transition: background-color 150ms var(--ease), color 150ms var(--ease);
+}
+.momoFormatChip:hover:not(:disabled) {
+	background: var(--surface-2);
+	color: var(--fg);
+}
+.momoFormatChip.isActive {
+	background: var(--surface-2);
+	color: var(--fg-emphasis);
+}
+.momoFormatChip:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+.momoQualityBar {
+	padding: 4px;
+	border-radius: 9999px;
+	background: var(--surface-1);
+	display: flex;
+	align-items: center;
+	gap: 3px;
+}
+.momoQualityChip {
+	flex: 1;
+	height: 34px;
+	padding: 0 8px;
+	border-radius: 9999px;
+	border: 0;
+	background: transparent;
+	color: var(--muted);
+	font: 500 11.5px/1 var(--font-body);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 150ms var(--ease), color 150ms var(--ease);
+}
+.momoQualityChip:hover:not(:disabled) {
+	color: var(--fg);
+}
+.momoQualityChip.isActive {
+	background: var(--surface-hi);
+	color: var(--fg-emphasis);
+}
+.momoQualityChip:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
 }

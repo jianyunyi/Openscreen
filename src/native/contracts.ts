@@ -310,6 +310,34 @@ export interface AiEditionLlmConfig {
 	/** P2.5 — when false, the agent must ask before running write tools.
 	 * Undefined means enabled (edits allowed, protected by checkpoints). */
 	allowAgentEdits?: boolean;
+	/** Active preset ID when activated from multi-config presets. */
+	presetId?: string;
+}
+
+export interface AiEditionLlmPreset {
+	id: string;
+	name: string;
+	provider: string;
+	model: string;
+	baseUrl?: string;
+	reasoningEffort?: string;
+	allowAgentEdits?: boolean;
+	hasApiKey: boolean;
+	updatedAt: number;
+}
+
+export interface AiEditionSaveLlmPresetInput {
+	id?: string;
+	name: string;
+	provider: string;
+	model: string;
+	baseUrl?: string;
+	reasoningEffort?: string;
+	allowAgentEdits?: boolean;
+	apiKey?: string;
+	clearApiKey?: boolean;
+	inheritProviderKey?: boolean;
+	activate?: boolean;
 }
 
 export type AiEditionLlmCredentialKind = "api-key" | "codex" | "github-device" | "github-pat";
@@ -325,6 +353,15 @@ export interface AiEditionLlmSnapshot {
 		authKind: string;
 		credentialKind: AiEditionLlmCredentialKind | null;
 	}>;
+	/** Saved multi-config presets (secrets stay in main-process safeStorage). */
+	presets?: AiEditionLlmPreset[];
+}
+
+export interface AiEditionLlmPresetResult {
+	success: boolean;
+	preset?: AiEditionLlmPreset;
+	snapshot?: AiEditionLlmSnapshot;
+	error?: string;
 }
 
 export interface AiEditionLlmDisconnectResult {
@@ -736,7 +773,25 @@ export type NativeBridgeRequest =
 	| {
 			domain: "aiEdition";
 			action: "llm.listProviderModels";
-			payload: { providerId: string };
+			payload: { providerId: string; presetId?: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "llm.savePreset";
+			payload: { preset: AiEditionSaveLlmPresetInput };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "llm.activatePreset";
+			payload: { presetId: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "llm.deletePreset";
+			payload: { presetId: string };
 			requestId?: string;
 	  }
 	| {

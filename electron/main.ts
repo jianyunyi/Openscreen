@@ -131,6 +131,9 @@ if (process.platform === "linux") {
 }
 
 disableHttpCacheForDevServer(app.commandLine, process.env);
+// Bypass Windows/macOS system proxy (e.g. Clash/v2rayN on 127.0.0.1:10808) for loopback traffic
+// so Vite dev server and local whisper-stt-server never hit ERR_CONNECTION_REFUSED.
+app.commandLine.appendSwitch("proxy-bypass-list", "<-loopback>");
 
 installMainProcessErrorGuards();
 
@@ -208,6 +211,11 @@ function createWindow() {
 		return;
 	}
 
+	if (process.env.OPENSCREEN_START_IN_EDITOR === "1") {
+		createEditorWindowWrapper();
+		return;
+	}
+
 	mainWindow = createHudOverlayWindow();
 }
 
@@ -277,7 +285,7 @@ function setupApplicationMenu() {
 			submenu: [
 				{
 					role: "about",
-					label: mainT("common", "actions.about") || "About OpenScreen",
+					label: mainT("common", "actions.about") || "关于纸雀 ZhiQue",
 				},
 				{
 					label: mainT("common", "actions.permissions") || "Permissions…",
@@ -450,7 +458,7 @@ function setupApplicationMenu() {
 						]
 					: []),
 				{
-					label: mainT("common", "actions.about") || "About OpenScreen",
+					label: mainT("common", "actions.about") || "关于纸雀 ZhiQue",
 					click: runAboutDialog,
 				},
 				{ type: "separator" as const },
@@ -1055,10 +1063,10 @@ function updateTrayMenu(recording: boolean = false) {
 				isMac
 					? {
 							role: "about" as const,
-							label: mainT("common", "actions.about") || "About OpenScreen",
+							label: mainT("common", "actions.about") || "关于纸雀 ZhiQue",
 						}
 					: {
-							label: mainT("common", "actions.about") || "About OpenScreen",
+							label: mainT("common", "actions.about") || "关于纸雀 ZhiQue",
 							click: runAboutDialog,
 						},
 				// Right next to About, and reachable without opening any window: this is the

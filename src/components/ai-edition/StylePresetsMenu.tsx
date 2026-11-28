@@ -85,6 +85,7 @@ function NameForm({
 	const [name, setName] = useState(initialName);
 	const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
 		if (event.key === "Enter" && !busy) {
+			if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
 			event.preventDefault();
 			onSubmit(name);
 		}

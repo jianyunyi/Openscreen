@@ -411,13 +411,14 @@ export async function createOpenScreenChatModel(
 		});
 	}
 
-	// Default: OpenAI-compatible path (openai, google, openrouter, openai-compatible).
+	// Default: OpenAI-compatible path (openai, google, openrouter, openai-compatible, official-cn).
+	const def = getProviderDefinition(config.provider);
 	const baseURL =
 		config.provider === "openrouter"
 			? config.baseUrl || "https://openrouter.ai/api/v1"
 			: config.provider === "google"
 				? config.baseUrl || "https://generativelanguage.googleapis.com/v1beta/openai"
-				: config.baseUrl;
+				: config.baseUrl || (config.provider === "official-cn" ? def?.baseUrl : undefined);
 	const apiKey = resolveOpenAIChatApiKey(config.provider, config.apiKey);
 	return new ChatOpenAI({
 		...(apiKey ? { apiKey } : {}),

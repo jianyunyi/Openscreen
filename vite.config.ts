@@ -29,10 +29,16 @@ export default defineConfig({
 					}
 					const env = { ...process.env };
 					delete env.ELECTRON_RUN_AS_NODE;
+					if (env.VITE_DEV_SERVER_URL) {
+						env.VITE_DEV_SERVER_URL = env.VITE_DEV_SERVER_URL.replace(
+							"://localhost:",
+							"://127.0.0.1:",
+						);
+					}
 					// Each checkout serves a different module graph on the same dev origin.
 					// A cached HTML fallback at an import URL can otherwise abort the HUD
 					// before React mounts, leaving only the window's dark backing visible.
-					return startup([".", "--disable-http-cache"], { env });
+					return startup([".", "--disable-http-cache", "--proxy-bypass-list=<-loopback>"], { env });
 				},
 				vite: {
 					build: {},
@@ -66,6 +72,7 @@ export default defineConfig({
 		dedupe: ["react", "react-dom", "react/jsx-runtime"],
 	},
 	server: {
+		host: "127.0.0.1",
 		watch: {
 			// Nested worktrees (`.claude/worktrees/**`) and delegate task checkouts
 			// (`.cc-delegate/**`) each carry their own full copy of the repo, including

@@ -1,9 +1,9 @@
 // @see - https://www.electron.build/configuration/configuration
 {
   "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
-  "appId": "com.etiennelescot.openscreen",
+  "appId": "ci.us.zhique.studio",
   "asar": true,
-  "productName": "Openscreen",
+  "productName": "纸雀",
   // There is deliberately no `electronVersion` here. electron-builder needs an EXACT
   // version because it downloads the binaries for one release, and it takes that from
   // package.json's `electron` devDependency, which is pinned without a caret for this
@@ -37,9 +37,8 @@
   // read-only container could never run. Do not add `appx.electronUpdaterAware`.
   "publish": [
     {
-      "provider": "github",
-      "owner": "getopenscreen",
-      "repo": "openscreen"
+      "provider": "generic",
+      "url": "https://zhique.us.ci/releases"
     }
   ],
   // Fails the build when compositor_view.node is older than the crates/ Rust sources. Plain

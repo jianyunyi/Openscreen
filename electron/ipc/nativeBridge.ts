@@ -645,7 +645,25 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 						case "llm.listProviderModels":
 							return createSuccessResponse(
 								requestId,
-								await aiEditionService.llmListProviderModels(request.payload.providerId),
+								await aiEditionService.llmListProviderModels(
+									request.payload.providerId,
+									request.payload.presetId,
+								),
+							);
+						case "llm.savePreset":
+							return createSuccessResponse(
+								requestId,
+								await aiEditionService.llmSavePreset(request.payload.preset),
+							);
+						case "llm.activatePreset":
+							return createSuccessResponse(
+								requestId,
+								await aiEditionService.llmActivatePreset(request.payload.presetId),
+							);
+						case "llm.deletePreset":
+							return createSuccessResponse(
+								requestId,
+								await aiEditionService.llmDeletePreset(request.payload.presetId),
 							);
 						case "mcp.getStatus":
 							return createSuccessResponse(requestId, await aiEditionService.mcpGetStatus());

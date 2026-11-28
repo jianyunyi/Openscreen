@@ -1,3 +1,4 @@
+import { MotionConfig } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { toFileUrl } from "@/components/video-editor/projectPersistence";
@@ -38,12 +39,17 @@ import {
 import { useUndoRedoShortcuts } from "@/lib/ai-edition/store/undo";
 import { future as redoStack, past as undoStack } from "@/lib/ai-edition/store/undoStack";
 import { useChatPromptBus } from "@/lib/ai-edition/store/useChatPromptBus";
+import { useEditorSettings } from "@/lib/ai-edition/store/useEditorSettings";
 import { useSequentialTimelineOps } from "@/lib/ai-edition/store/useSequentialTimelineOps";
 import { useTimeline } from "@/lib/ai-edition/store/useTimeline";
 import { isGeneratedAssetId } from "@/lib/ai-edition/timeline/clip-parts";
 import { mergeCloseCuts } from "@/lib/ai-edition/timeline/cut-breath";
 import { newRegionDurationSec } from "@/lib/ai-edition/timeline/newRegionDuration";
-import { REGION_ROW_STEP_PX } from "@/lib/ai-edition/timeline/regionTracks";
+import {
+	annotationTrackPills,
+	packRegionRows,
+	REGION_ROW_STEP_PX,
+} from "@/lib/ai-edition/timeline/regionTracks";
 import {
 	dropTrimPillsByIds,
 	trimAppliesToClip,
@@ -55,10 +61,12 @@ import {
 } from "@/lib/ai-edition/timeline/virtual-preview";
 import { firstTimelineBusyView } from "@/lib/ai-edition/transcription/status";
 import { matchesShortcut } from "@/lib/shortcuts";
+import { runWithViewTransition } from "@/lib/viewTransition";
 import { nativeBridgeClient } from "@/native";
 import type { AiEditionProjectSummary, AiEditionRecordingsDisposal } from "@/native/contracts";
 import { resolveVisibleClips } from "@/native/sceneDescription";
 import { useNativePlaybackSync } from "@/native/useNativePlaybackSync";
+import { CommercialLicenseModal } from "./CommercialLicenseModal";
 import { ExportDialog } from "./ExportDialog";
 import { importProjectFile } from "./importProjectFile";
 import { insertionsEnabled } from "./insertionsEnabled";
@@ -71,15 +79,44 @@ import {
 	UnsavedChangesModal,
 	type UnsavedChoice,
 } from "./Modals";
+import { MomoPromptPanel } from "./momo/MomoPromptPanel";
+import { MomoSidebar } from "./momo/MomoSidebar";
+import { MomoStylePanel } from "./momo/MomoStylePanel";
+import { MomoTimeline } from "./momo/MomoTimeline";
+import { MomoTopBar } from "./momo/MomoTopBar";
+import { MomoViewport } from "./momo/MomoViewport";
+import {
+	type DemoSnapshot,
+	exportDemoCanvasFrame,
+	interpretMomoDirective,
+	probeBrowserMediaFile,
+} from "./momo/studioActions";
+import {
+	AI_SAMPLE_PROMPTS,
+	DEMO_AUDIO_CLIPS,
+	DEMO_OVERLAY_CLIPS,
+	DEMO_VIDEO_CLIPS,
+	FILTER_OPTIONS,
+	MOMO_ASSETS,
+	STYLE_OPTIONS,
+} from "./momo/studioData";
+import type {
+	AspectFormat,
+	CanvasTool,
+	GenerationMode,
+	MomoAudioClip,
+	MomoOverlayClip,
+	MomoVideoClip,
+	QualityTier,
+	RailSection,
+} from "./momo/types";
 import { Preview } from "./Preview";
 import { importPendingRecording, maybeSaveFreshRecordingAutoZooms } from "./recordingImport";
 import { AddAudioLayerDialog } from "./v4/AddAudioLayerDialog";
-import v4 from "./v4/EditorShellV4.module.css";
-import { type EditorMode, EditorTopBar } from "./v4/EditorTopBar";
+import { type EditorMode } from "./v4/EditorTopBar";
 import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
 import { MediaStage } from "./v4/MediaStage";
 import { RecStage } from "./v4/RecStage";
-import { V4Timeline } from "./v4/V4Timeline";
 
 interface SeekTarget {
 	timeSec: number;
@@ -226,16 +263,112 @@ export function NewEditorShell() {
 	// v4 shell: three modes (Media / Edit / Rec), a collapsible agent (chat)
 	// column, and a floating facet inspector over the stage.
 	const [mode, setMode] = useState<EditorMode>("edit");
+	const handleModeChange = useCallback(
+		(nextMode: EditorMode) => {
+			if (nextMode === mode) return;
+			runWithViewTransition(() => setMode(nextMode));
+		},
+		[mode],
+	);
 	const [chatOpen, setChatOpen] = useState(false);
+	const [inspectorOpen, setInspectorOpen] = useState(false);
 	const pendingChatPrompt = useChatPromptBus((s) => s.pending);
 	useEffect(() => {
 		if (pendingChatPrompt && !chatOpen) {
 			setChatOpen(true);
 		}
 	}, [pendingChatPrompt, chatOpen]);
-	const [chatWidthPx, setChatWidthPx] = useState(
-		() => Number(localStorage.getItem("os-editor-chat-width")) || 392,
+	const [chatWidthPx] = useState(() => Number(localStorage.getItem("os-editor-chat-width")) || 292);
+	void chatWidthPx;
+	const { settings: editorSettings, set: updateEditorSettings } = useEditorSettings();
+	const addAsset = useProjectStore((s) => s.addAsset);
+	const storeCurrentTimeSec = useProjectStore((s) => s.currentTimeSec);
+
+	// 1:1 MOMO workbench state (drives both idle showcase & real Openscreen project)
+	const [activeTool, setActiveTool] = useState<CanvasTool>("select");
+	const [manualTextOverlay, setManualTextOverlay] = useState(false);
+	const [demoCaptionText, setDemoCaptionText] = useState("纸雀 · 一键生成智能演示片");
+	const [bookmarkedTimes, setBookmarkedTimes] = useState<number[]>([29]);
+	const [selectedStyleId, setSelectedStyleId] = useState("origami-frame");
+	const [selectedFilterId, setSelectedFilterId] = useState("soft-blur");
+	const [promptMode, setPromptMode] = useState<GenerationMode>("video");
+	const [draftScript, setDraftScript] = useState("");
+	const [aspectFormat, setAspectFormat] = useState<AspectFormat>("4:3");
+	const [qualityTier, setQualityTier] = useState<QualityTier>("4K · 专业版");
+	const [demoVideoClips, setDemoVideoClips] = useState<MomoVideoClip[]>(DEMO_VIDEO_CLIPS);
+	const [demoAudioClips, setDemoAudioClips] = useState<MomoAudioClip[]>(DEMO_AUDIO_CLIPS);
+	const [demoOverlayClips, setDemoOverlayClips] = useState<MomoOverlayClip[]>(DEMO_OVERLAY_CLIPS);
+	const [activeTrackType, setActiveTrackType] = useState<"video" | "audio" | "overlay">("video");
+	const [selectedDemoVideoId, setSelectedDemoVideoId] = useState("v-2");
+	const [selectedDemoAudioId, setSelectedDemoAudioId] = useState("a-2");
+	const [selectedDemoOverlayId, setSelectedDemoOverlayId] = useState("o-2");
+	const [demoTimeSec, setDemoTimeSec] = useState(29);
+	const demoTimeSecRef = useRef(demoTimeSec);
+	demoTimeSecRef.current = demoTimeSec;
+	const [demoPlaying, setDemoPlaying] = useState(false);
+	const [compactZoom, setCompactZoom] = useState(false);
+	const [demoPast, setDemoPast] = useState<DemoSnapshot[]>([]);
+	const [demoFuture, setDemoFuture] = useState<DemoSnapshot[]>([]);
+	const webVideoInputRef = useRef<HTMLInputElement | null>(null);
+	const webAudioInputRef = useRef<HTMLInputElement | null>(null);
+	const demoAudioRef = useRef<HTMLAudioElement | null>(null);
+
+	const snapshotDemoState = useCallback(
+		(): DemoSnapshot => ({
+			videoClips: demoVideoClips,
+			audioClips: demoAudioClips,
+			overlayClips: demoOverlayClips,
+			styleId: selectedStyleId,
+			filterId: selectedFilterId,
+			captionText: demoCaptionText,
+		}),
+		[
+			demoVideoClips,
+			demoAudioClips,
+			demoOverlayClips,
+			selectedStyleId,
+			selectedFilterId,
+			demoCaptionText,
+		],
 	);
+
+	const pushDemoHistory = useCallback(() => {
+		const snap = snapshotDemoState();
+		setDemoPast((prev) => [...prev.slice(-39), snap]);
+		setDemoFuture([]);
+	}, [snapshotDemoState]);
+
+	const runDemoUndo = useCallback(() => {
+		setDemoPast((prev) => {
+			if (prev.length === 0) return prev;
+			const target = prev[prev.length - 1];
+			setDemoFuture((f) => [snapshotDemoState(), ...f.slice(0, 39)]);
+			setDemoVideoClips(target.videoClips);
+			setDemoAudioClips(target.audioClips);
+			setDemoOverlayClips(target.overlayClips);
+			setSelectedStyleId(target.styleId);
+			setSelectedFilterId(target.filterId);
+			setDemoCaptionText(target.captionText);
+			toast.success("已撤销上一步操作");
+			return prev.slice(0, -1);
+		});
+	}, [snapshotDemoState]);
+
+	const runDemoRedo = useCallback(() => {
+		setDemoFuture((prev) => {
+			if (prev.length === 0) return prev;
+			const [target, ...rest] = prev;
+			setDemoPast((p) => [...p.slice(-39), snapshotDemoState()]);
+			setDemoVideoClips(target.videoClips);
+			setDemoAudioClips(target.audioClips);
+			setDemoOverlayClips(target.overlayClips);
+			setSelectedStyleId(target.styleId);
+			setSelectedFilterId(target.filterId);
+			setDemoCaptionText(target.captionText);
+			toast.success("已重做操作");
+			return rest;
+		});
+	}, [snapshotDemoState]);
 	const [timelineBaseHeightPx, setTimelineBaseHeightPx] = useState(() => {
 		const raw = localStorage.getItem("os-editor-timeline-height");
 		// One-time migration: if legacy 308px default exists without the migration marker,
@@ -267,8 +400,10 @@ export function NewEditorShell() {
 	);
 	const hasEffects = (document?.shaderEffectRanges?.length ?? 0) > 0;
 	const extraAudioHeightPx = Math.max(0, audioRowCount - 1) * AUDIO_ROW_EXPANSION_PX;
-	// The rendered annotation layout reports its live row count, including a drag preview.
-	const [annotationRowCount, setAnnotationRowCount] = useState(1);
+	const annotationRowCount = useMemo(
+		() => packRegionRows(annotationTrackPills(document?.annotations ?? [])).rowCount,
+		[document?.annotations],
+	);
 	const extraAnnotationHeightPx = (annotationRowCount - 1) * REGION_ROW_STEP_PX;
 	const extraLaneHeightPx =
 		extraAudioHeightPx + extraAnnotationHeightPx + (hasEffects ? EFFECT_LANE_EXPANSION_PX : 0);
@@ -276,7 +411,6 @@ export function NewEditorShell() {
 		MAX_TIMELINE_HEIGHT_PX,
 		Math.max(MIN_TIMELINE_HEIGHT_PX, timelineBaseHeightPx + extraLaneHeightPx),
 	);
-	const [inspectorOpen, setInspectorOpen] = useState(true);
 	const [facet, setFacet] = useState<Facet>("effects");
 	const [openProjectOpen, setOpenProjectOpen] = useState(false);
 	const [newProjectOpen, setNewProjectOpen] = useState(false);
@@ -690,7 +824,6 @@ export function NewEditorShell() {
 		if ((useProjectStore.getState().document?.transcripts.length ?? 0) > before) {
 			setMode("edit");
 			setFacet("transcript");
-			setInspectorOpen(true);
 		}
 	}, [requestTimelineTranscripts]);
 
@@ -1004,33 +1137,63 @@ export function NewEditorShell() {
 	}, [promptUnsaved]);
 
 	const handleExport = useCallback(() => {
-		if (!hasAsset) {
-			toast.info("Add a video to the project before exporting.");
+		if (hasAsset) {
+			setExportOpen(true);
 			return;
 		}
-		setExportOpen(true);
-	}, [hasAsset]);
+		const activeVid =
+			demoVideoClips.find(
+				(c) => demoTimeSec >= c.startSec && demoTimeSec <= c.startSec + c.durationSec,
+			) ??
+			demoVideoClips.find((c) => c.id === selectedDemoVideoId) ??
+			demoVideoClips[0];
+		const style = STYLE_OPTIONS.find((s) => s.id === selectedStyleId);
+		const flt = FILTER_OPTIONS.find((f) => f.id === selectedFilterId);
+		const filterCss = [style?.cssFilter, flt?.canvasFilter]
+			.filter((x) => x && x !== "none")
+			.join(" ");
+		const captionShown =
+			manualTextOverlay ||
+			demoOverlayClips.some(
+				(o) =>
+					o.kind === "Text" &&
+					demoTimeSec >= o.startSec &&
+					demoTimeSec <= o.startSec + o.durationSec,
+			);
+		void exportDemoCanvasFrame({
+			sourceUrl: activeVid?.videoUrl ?? activeVid?.thumbnail ?? MOMO_ASSETS.knittedHero,
+			isVideo: Boolean(activeVid?.videoUrl),
+			videoTimeSec: activeVid ? Math.max(0, demoTimeSec - activeVid.startSec) : 0,
+			filterCss,
+			captionText: captionShown ? demoCaptionText : undefined,
+			format: aspectFormat,
+			qualityLabel: qualityTier,
+			fileNameBase: (project?.title ?? "zhique-preview").replace(/\s+/g, "-"),
+		}).then((ok) => {
+			if (ok) {
+				toast.success(`已按 ${aspectFormat} · ${qualityTier} 导出预览成片图`);
+			} else {
+				toast.info("请先导入本地视频或在桌面端打开工程后导出完整 MP4/GIF");
+			}
+		});
+	}, [
+		hasAsset,
+		demoVideoClips,
+		demoTimeSec,
+		selectedDemoVideoId,
+		selectedStyleId,
+		selectedFilterId,
+		manualTextOverlay,
+		demoOverlayClips,
+		demoCaptionText,
+		aspectFormat,
+		qualityTier,
+		project?.title,
+	]);
 
 	const handleOpenSettings = useCallback(() => {
 		openShortcutsConfig();
 	}, [openShortcutsConfig]);
-
-	// Both hand off to the main process rather than rendering anything here: the About box and
-	// the update dialogs are native message boxes owned by a window (see showMessageBox in
-	// electron/main.ts), which is what keeps them from opening behind the always-on-top HUD.
-	// Errors are swallowed on purpose — the main process is the one that reports them, and a
-	// rejection here would only surface as an unhandled promise in the renderer.
-	const handleShowAbout = useCallback(() => {
-		void window.electronAPI?.showAbout?.().catch(() => {
-			// Swallowed: see above.
-		});
-	}, []);
-
-	const handleCheckForUpdates = useCallback(() => {
-		void window.electronAPI?.checkForUpdates?.().catch(() => {
-			// Swallowed: see above.
-		});
-	}, []);
 
 	// Voiceover recording (the one audio gesture that is not a file import). The
 	// dialog owns the mic; the shell owns the transport and the placement.
@@ -1319,6 +1482,223 @@ export function NewEditorShell() {
 		toast.success("Region copied");
 	}, [tl]);
 
+	const handleDeleteActiveSelection = useCallback(() => {
+		if (hasAsset) {
+			if (tl.selection) {
+				void tl.removeRegion(tl.selection.kind, tl.selection.id);
+				toast.success("已删除选中标注或区域");
+				return;
+			}
+			if (activeTrackType === "audio" && tl.selectedAudioTrackId) {
+				void tl.removeAudioTrack(tl.selectedAudioTrackId);
+				toast.success("已删除选中音轨");
+				return;
+			}
+			const targetId = tl.clipSelection ?? clips[0]?.id;
+			if (targetId && clips.length > 1) {
+				void tl.removeClip(targetId);
+				toast.success("已删除选中视频片段");
+			}
+			return;
+		}
+		if (activeTrackType === "overlay" && selectedDemoOverlayId) {
+			pushDemoHistory();
+			setDemoOverlayClips((prev) => prev.filter((o) => o.id !== selectedDemoOverlayId));
+			setActiveTrackType("video");
+			toast.success("已删除选中字幕/特效");
+			return;
+		}
+		if (activeTrackType === "audio" && selectedDemoAudioId) {
+			pushDemoHistory();
+			setDemoAudioClips((prev) => prev.filter((a) => a.id !== selectedDemoAudioId));
+			setActiveTrackType("video");
+			toast.success("已删除选中音轨");
+			return;
+		}
+		if (demoVideoClips.length <= 1) return;
+		pushDemoHistory();
+		setDemoVideoClips((prev) => {
+			const remaining = prev.filter((c) => c.id !== selectedDemoVideoId);
+			if (remaining[0]) setSelectedDemoVideoId(remaining[0].id);
+			return remaining;
+		});
+		toast.success("已删除选中视频片段");
+	}, [
+		hasAsset,
+		tl,
+		activeTrackType,
+		clips,
+		selectedDemoOverlayId,
+		selectedDemoAudioId,
+		demoVideoClips.length,
+		selectedDemoVideoId,
+		pushDemoHistory,
+	]);
+
+	const handleAddZoomAtPlayhead = useCallback(() => {
+		if (hasAsset) {
+			void tl.addZoom(newRegionDurationSec());
+			toast.success("已添加聚焦缩放区域");
+			return;
+		}
+		pushDemoHistory();
+		const id = `o-${Date.now()}`;
+		const start = Math.max(0, Math.min(72, Number(demoTimeSecRef.current.toFixed(1))));
+		setDemoOverlayClips((prev) => [
+			...prev,
+			{
+				id,
+				kind: "Effect",
+				label: "聚焦缩放",
+				startSec: start,
+				durationSec: Math.min(8, 80 - start),
+				effectKey: "blur",
+			},
+		]);
+		setSelectedDemoOverlayId(id);
+		setActiveTrackType("overlay");
+		toast.success(`已在 ${start}s 插入聚焦缩放`);
+	}, [hasAsset, tl, pushDemoHistory]);
+
+	const handleAddTextAtPlayhead = useCallback(
+		(customText?: string) => {
+			const label = (customText ?? demoCaptionText).trim() || "文字标注";
+			if (customText !== undefined) setDemoCaptionText(label);
+			if (hasAsset) {
+				void tl.addAnnotation(newRegionDurationSec());
+				toast.success("已插入文字标注至时间轴");
+				return;
+			}
+			pushDemoHistory();
+			const id = `o-${Date.now()}`;
+			const start = Math.max(0, Math.min(72, Number(demoTimeSecRef.current.toFixed(1))));
+			setDemoOverlayClips((prev) => [
+				...prev,
+				{
+					id,
+					kind: "Text",
+					label,
+					startSec: start,
+					durationSec: Math.min(10, 80 - start),
+					effectKey: "text",
+				},
+			]);
+			setSelectedDemoOverlayId(id);
+			setActiveTrackType("overlay");
+			setManualTextOverlay(true);
+			toast.success(`已在 ${start}s 插入字幕标注`);
+		},
+		[hasAsset, tl, pushDemoHistory, demoCaptionText],
+	);
+
+	const handleSplitAtPlayhead = useCallback(() => {
+		if (hasAsset) {
+			const doc = useProjectStore.getState().document;
+			if (!doc) return;
+			const playhead = useProjectStore.getState().currentTimeSec;
+			const hit =
+				doc.timeline.clips.find(
+					(c) => playhead > c.timelineStartSec + 0.25 && playhead < c.timelineEndSec - 0.25,
+				) ?? doc.timeline.clips.find((c) => c.id === tl.clipSelection);
+			if (!hit) {
+				toast.info("请将播放头移动至片段内部后再分割");
+				return;
+			}
+			const hitDuration = hit.timelineEndSec - hit.timelineStartSec;
+			if (hitDuration < 0.6) {
+				toast.info("片段过短，无法继续分割");
+				return;
+			}
+			const localOffset =
+				playhead > hit.timelineStartSec + 0.25 && playhead < hit.timelineEndSec - 0.25
+					? playhead - hit.timelineStartSec
+					: hitDuration / 2;
+			const splitSourceSec = hit.sourceStartSec + localOffset;
+			const first: AxcutClip = {
+				...hit,
+				sourceEndSec: splitSourceSec,
+				timelineEndSec: hit.timelineStartSec + localOffset,
+			};
+			const second: AxcutClip = {
+				...hit,
+				id: createId("clip"),
+				sourceStartSec: splitSourceSec,
+				timelineStartSec: hit.timelineStartSec + localOffset,
+			};
+			const idx = doc.timeline.clips.findIndex((c) => c.id === hit.id);
+			const nextClips = [...doc.timeline.clips];
+			nextClips.splice(idx, 1, first, second);
+			void saveDocument(
+				{ ...doc, timeline: { ...doc.timeline, clips: nextClips } },
+				{ history: true },
+			).then((saved) => {
+				if (saved) toast.success("已在播放头位置分割片段");
+			});
+			return;
+		}
+		const curSec = demoTimeSecRef.current;
+		const target =
+			demoVideoClips.find(
+				(c) => curSec > c.startSec + 0.8 && curSec < c.startSec + c.durationSec - 0.8,
+			) ?? demoVideoClips.find((c) => c.id === selectedDemoVideoId);
+		if (!target || target.durationSec < 2.5) {
+			toast.info("请选中长度大于 2.5s 的视频片段");
+			return;
+		}
+		pushDemoHistory();
+		const splitOffset =
+			curSec > target.startSec + 0.8 && curSec < target.startSec + target.durationSec - 0.8
+				? Number((curSec - target.startSec).toFixed(2))
+				: Math.floor(target.durationSec / 2);
+		const first: MomoVideoClip = { ...target, durationSec: splitOffset };
+		const second: MomoVideoClip = {
+			...target,
+			id: `v-${Date.now()}`,
+			title: `${target.title} (B)`,
+			startSec: Number((target.startSec + splitOffset + 0.2).toFixed(2)),
+			durationSec: Math.max(1.5, Number((target.durationSec - splitOffset - 0.2).toFixed(2))),
+		};
+		const idx = demoVideoClips.findIndex((c) => c.id === target.id);
+		setDemoVideoClips((prev) => [...prev.slice(0, idx), first, second, ...prev.slice(idx + 1)]);
+		setSelectedDemoVideoId(second.id);
+		toast.success("已分割选中视频片段");
+	}, [
+		hasAsset,
+		tl.clipSelection,
+		saveDocument,
+		demoVideoClips,
+		selectedDemoVideoId,
+		pushDemoHistory,
+	]);
+
+	useEffect(() => {
+		const el = demoAudioRef.current;
+		if (!el || hasAsset) return;
+		const activeAudio = demoAudioClips.find(
+			(a) => a.audioUrl && demoTimeSec >= a.startSec && demoTimeSec <= a.startSec + a.durationSec,
+		);
+		if (!activeAudio?.audioUrl || !demoPlaying) {
+			if (!el.paused) el.pause();
+			return;
+		}
+		if (el.src !== activeAudio.audioUrl) {
+			el.src = activeAudio.audioUrl;
+		}
+		const localSec = Math.max(0, demoTimeSec - activeAudio.startSec);
+		if (Math.abs(el.currentTime - localSec) > 0.45) {
+			try {
+				el.currentTime = localSec;
+			} catch {
+				// ignore media not ready
+			}
+		}
+		if (el.paused) {
+			void el.play().catch(() => {
+				// ignore autoplay restriction
+			});
+		}
+	}, [hasAsset, demoPlaying, demoTimeSec, demoAudioClips]);
+
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
@@ -1331,6 +1711,17 @@ export function NewEditorShell() {
 			// happened to live in a context, so Z/T/C kept adding regions under Export (#434).
 			if (isModalOpen()) return;
 			const ctrl = e.ctrlKey || e.metaKey;
+			if (ctrl && e.key.toLowerCase() === "b") {
+				e.preventDefault();
+				const sec = Math.round(
+					hasProject ? useProjectStore.getState().currentTimeSec : demoTimeSecRef.current,
+				);
+				setBookmarkedTimes((prev) =>
+					prev.includes(sec) ? prev.filter((x) => x !== sec) : [...prev, sec],
+				);
+				toast.success(`已标记时间点 ${sec}s`);
+				return;
+			}
 			if (ctrl && e.key === "s") {
 				e.preventDefault();
 				void handleSave();
@@ -1364,7 +1755,56 @@ export function NewEditorShell() {
 				})();
 				return;
 			}
-			if (!hasProject && e.key !== "?") return;
+			if (!hasProject) {
+				if (e.key === "?" || (e.shiftKey && e.key === "/")) {
+					e.preventDefault();
+					openShortcutsConfig();
+					return;
+				}
+				if (ctrl && e.key.toLowerCase() === "z") {
+					e.preventDefault();
+					if (e.shiftKey) runDemoRedo();
+					else runDemoUndo();
+					return;
+				}
+				if (ctrl && e.key.toLowerCase() === "y") {
+					e.preventDefault();
+					runDemoRedo();
+					return;
+				}
+				if (e.key === " ") {
+					e.preventDefault();
+					setDemoPlaying((p) => !p);
+					return;
+				}
+				if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+					e.preventDefault();
+					const delta = e.key === "ArrowLeft" ? -1 : 1;
+					setDemoTimeSec((t) => Math.max(0, Math.min(80, Number((t + delta).toFixed(2)))));
+					return;
+				}
+				if (e.key === "Delete" || e.key === "Backspace") {
+					e.preventDefault();
+					handleDeleteActiveSelection();
+					return;
+				}
+				if (!ctrl && e.key.toLowerCase() === "s") {
+					e.preventDefault();
+					handleSplitAtPlayhead();
+					return;
+				}
+				if (!ctrl && e.key.toLowerCase() === "z") {
+					e.preventDefault();
+					handleAddZoomAtPlayhead();
+					return;
+				}
+				if (!ctrl && e.key.toLowerCase() === "t") {
+					e.preventDefault();
+					handleAddTextAtPlayhead();
+					return;
+				}
+				return;
+			}
 			if (ctrl && (e.key === "z" || e.key.toLowerCase() === "y")) return;
 			if (e.key === "?" || (e.shiftKey && e.key === "/")) {
 				e.preventDefault();
@@ -1498,7 +1938,7 @@ export function NewEditorShell() {
 
 			// Fixed (non-configurable) shortcuts advertised in the shortcuts dialog.
 			if (e.key === "Tab") {
-				const annotations = [...tl.annotationRegions].sort((a, b) => a.startMs - b.startMs);
+				const annotations = tl.annotationRegions.toSorted((a, b) => a.startMs - b.startMs);
 				if (annotations.length > 0) {
 					e.preventDefault();
 					const direction = e.shiftKey ? -1 : 1;
@@ -1540,38 +1980,16 @@ export function NewEditorShell() {
 		togglePlay,
 		handleSeek,
 		openVoiceoverFlow,
+		runDemoUndo,
+		runDemoRedo,
+		handleDeleteActiveSelection,
+		handleSplitAtPlayhead,
+		handleAddZoomAtPlayhead,
+		handleAddTextAtPlayhead,
 	]);
 
 	const showTimeline = mode !== "rec";
 	const timelineRow = mode === "media" ? "188px" : `${timelineHeightPx}px`;
-	const bodyColumns = mode === "edit" && chatOpen ? `${chatWidthPx}px 1fr` : "1fr";
-
-	// Drag the chat/stage divider (col-resize) or the timeline's top edge
-	// (row-resize) to resize. Pointer-driven like V4Timeline's pill/nav/clip
-	// drags — pointerdown arms a window-level pointermove/pointerup pair, no
-	// drag library. Persisted to localStorage (a UI layout preference, not
-	// project content, so it doesn't belong in the document/useEditorSettings
-	// round-trip).
-	const startChatResize = useCallback(
-		(e: React.PointerEvent) => {
-			e.preventDefault();
-			const startX = e.clientX;
-			const startWidth = chatWidthPx;
-			let latest = startWidth;
-			const move = (ev: PointerEvent) => {
-				latest = Math.min(560, Math.max(280, startWidth + (ev.clientX - startX)));
-				setChatWidthPx(latest);
-			};
-			const up = () => {
-				window.removeEventListener("pointermove", move);
-				window.removeEventListener("pointerup", up);
-				localStorage.setItem("os-editor-chat-width", String(latest));
-			};
-			window.addEventListener("pointermove", move);
-			window.addEventListener("pointerup", up);
-		},
-		[chatWidthPx],
-	);
 
 	const startTimelineResize = useCallback(
 		(e: React.PointerEvent) => {
@@ -1581,13 +1999,10 @@ export function NewEditorShell() {
 			const startRendered = timelineHeightPx;
 			let latestBase = startBase;
 			const move = (ev: PointerEvent) => {
-				// Dragging the handle up (negative clientY delta) enlarges the
-				// timeline, since it sits below the handle.
 				const renderedTarget = Math.min(
 					MAX_TIMELINE_HEIGHT_PX,
 					Math.max(MIN_TIMELINE_HEIGHT_PX, startRendered - (ev.clientY - startY)),
 				);
-				// Apply only the rendered-height delta, preserving the base when expansion hits the cap.
 				latestBase = Math.min(
 					MAX_TIMELINE_HEIGHT_PX,
 					Math.max(MIN_TIMELINE_HEIGHT_PX, startBase + (renderedTarget - startRendered)),
@@ -1603,6 +2018,236 @@ export function NewEditorShell() {
 			window.addEventListener("pointerup", up);
 		},
 		[timelineBaseHeightPx, timelineHeightPx],
+	);
+
+	// Demo playback rAF loop when no real video asset is mounted
+	useEffect(() => {
+		if (hasAsset || !demoPlaying) return;
+		let last: number | null = null;
+		let raf = 0;
+		const endSec = Math.max(10, ...demoVideoClips.map((c) => c.startSec + c.durationSec));
+		const step = (now: number) => {
+			if (last === null) last = now;
+			const dt = (now - last) / 1000;
+			last = now;
+			setDemoTimeSec((prev) => {
+				const next = prev + dt;
+				return next >= endSec ? 0 : next;
+			});
+			raf = window.requestAnimationFrame(step);
+		};
+		raf = window.requestAnimationFrame(step);
+		return () => window.cancelAnimationFrame(raf);
+	}, [hasAsset, demoPlaying, demoVideoClips]);
+
+	const handleImportVideoPicker = useCallback(async () => {
+		const picker = window.electronAPI?.openVideoFilePicker;
+		if (!picker) {
+			webVideoInputRef.current?.click();
+			return;
+		}
+		const result = await picker();
+		if (!result || result.canceled || !result.success || !result.path) return;
+		try {
+			let pid = useProjectStore.getState().projectId;
+			if (!pid) {
+				const doc = await createProject(`Project ${new Date().toLocaleString()}`);
+				pid = doc.project.id;
+			}
+			const label = result.name || result.path.split(/[\\/]/).pop() || "Recording";
+			await addAsset(result.path, label);
+			setMode("edit");
+			toast.success(`已导入媒体：${label}`);
+		} catch (err) {
+			toast.error("导入视频失败", {
+				description: err instanceof Error ? err.message : String(err),
+			});
+		}
+	}, [addAsset, createProject]);
+
+	const handleBrowserVideoSelected = useCallback(
+		async (e: React.ChangeEvent<HTMLInputElement>) => {
+			const file = e.target.files?.[0];
+			e.target.value = "";
+			if (!file) return;
+			const probed = await probeBrowserMediaFile(file, "video");
+			pushDemoHistory();
+			const lastEnd = demoVideoClips.reduce((m, c) => Math.max(m, c.startSec + c.durationSec), 0);
+			const nextStart = lastEnd > 0 ? Math.min(lastEnd + 0.5, 72) : 0;
+			const clipId = `v-${Date.now()}`;
+			const nextClip: MomoVideoClip = {
+				id: clipId,
+				title: probed.title,
+				startSec: Number(nextStart.toFixed(1)),
+				durationSec: Math.min(Math.max(2, probed.durationSec), 40),
+				thumbnail: probed.thumbnail,
+				videoUrl: probed.url,
+				styleId: selectedStyleId,
+				script: "",
+			};
+			setDemoVideoClips((prev) => [...prev, nextClip]);
+			setSelectedDemoVideoId(clipId);
+			setActiveTrackType("video");
+			setDemoTimeSec(nextClip.startSec);
+			setMode("edit");
+			toast.success(`已导入视频片段：${probed.title}（${probed.durationSec}s）`);
+		},
+		[demoVideoClips, pushDemoHistory, selectedStyleId],
+	);
+
+	const handleBrowserAudioSelected = useCallback(
+		async (e: React.ChangeEvent<HTMLInputElement>) => {
+			const file = e.target.files?.[0];
+			e.target.value = "";
+			if (!file) return;
+			const probed = await probeBrowserMediaFile(file, "audio");
+			pushDemoHistory();
+			const startAt = Math.min(76, Math.max(0, Number(demoTimeSec.toFixed(1))));
+			const audioId = `a-${Date.now()}`;
+			setDemoAudioClips((prev) => [
+				...prev,
+				{
+					id: audioId,
+					title: probed.title,
+					startSec: startAt,
+					durationSec: Math.min(Math.max(2, probed.durationSec), 80 - startAt),
+					waveSeed: prev.length + 1,
+					audioUrl: probed.url,
+				},
+			]);
+			setSelectedDemoAudioId(audioId);
+			setActiveTrackType("audio");
+			toast.success(`已导入音频轨：${probed.title}`);
+		},
+		[demoTimeSec, pushDemoHistory],
+	);
+
+	// Map real Openscreen project data into MOMO timeline tracks when an asset is loaded
+	const mappedRealVideoClips: MomoVideoClip[] = useMemo(
+		() =>
+			clips.map((c, idx) => ({
+				id: c.id,
+				title: `片段 ${idx + 1}`,
+				startSec: c.timelineStartSec,
+				durationSec: Math.max(0.5, c.timelineEndSec - c.timelineStartSec),
+				thumbnail:
+					idx % 3 === 0
+						? MOMO_ASSETS.knittedMeadow
+						: idx % 3 === 1
+							? MOMO_ASSETS.knittedHero
+							: MOMO_ASSETS.knittedTwilight,
+				styleId: selectedStyleId,
+				script: "",
+			})),
+		[clips, selectedStyleId],
+	);
+
+	const mappedRealAudioClips: MomoAudioClip[] = useMemo(
+		() =>
+			tl.audioTracks.map((a, idx) => ({
+				id: a.id,
+				title: `音轨 ${idx + 1}`,
+				startSec: a.startMs / 1000,
+				durationSec: Math.max(0.5, (a.endMs - a.startMs) / 1000),
+				waveSeed: idx + 1,
+			})),
+		[tl.audioTracks],
+	);
+
+	const mappedRealOverlayClips: MomoOverlayClip[] = useMemo(() => {
+		const zooms: MomoOverlayClip[] = tl.zoomRegions.map((z, idx) => ({
+			id: z.id,
+			kind: "Effect" as const,
+			label: `聚焦缩放 #${idx + 1}`,
+			startSec: z.startMs / 1000,
+			durationSec: Math.max(0.5, (z.endMs - z.startMs) / 1000),
+			effectKey: "blur" as const,
+		}));
+		const anns: MomoOverlayClip[] = tl.annotationRegions.map((a) => ({
+			id: a.id,
+			kind: "Text" as const,
+			label: (a.textContent ?? a.content)?.trim() || "文字标注",
+			startSec: a.startMs / 1000,
+			durationSec: Math.max(0.5, (a.endMs - a.startMs) / 1000),
+			effectKey: "text" as const,
+		}));
+		return [...anns, ...zooms];
+	}, [tl.zoomRegions, tl.annotationRegions]);
+
+	const activeDemoTime = hasAsset ? storeCurrentTimeSec : demoTimeSec;
+	const activeVideoList = hasAsset ? mappedRealVideoClips : demoVideoClips;
+	const activeAudioList = hasAsset ? mappedRealAudioClips : demoAudioClips;
+	const activeOverlayList = hasAsset ? mappedRealOverlayClips : demoOverlayClips;
+	const activeFormat: AspectFormat = hasAsset
+		? ((["9:16", "3:4", "1:1", "4:3", "16:9"].includes(editorSettings.aspectRatio)
+				? editorSettings.aspectRatio
+				: "4:3") as AspectFormat)
+		: aspectFormat;
+
+	const timelineMaxSec = useMemo(() => {
+		if (!hasAsset) return 80;
+		const maxClip = activeVideoList.reduce((m, c) => Math.max(m, c.startSec + c.durationSec), 0);
+		return Math.max(10, Math.ceil(maxClip * 1.15));
+	}, [hasAsset, activeVideoList]);
+
+	const activeDemoClip = useMemo(() => {
+		const found =
+			demoVideoClips.find(
+				(c) => demoTimeSec >= c.startSec && demoTimeSec <= c.startSec + c.durationSec,
+			) ??
+			demoVideoClips.find((c) => c.id === selectedDemoVideoId) ??
+			demoVideoClips[0];
+		const local = Math.max(0, Math.min(found.durationSec, demoTimeSec - found.startSec));
+		return {
+			clip: found,
+			progress: found.durationSec > 0 ? local / found.durationSec : 0,
+		};
+	}, [demoVideoClips, demoTimeSec, selectedDemoVideoId]);
+
+	const activeDemoOverlay = useMemo(
+		() =>
+			demoOverlayClips.find(
+				(o) => demoTimeSec >= o.startSec && demoTimeSec <= o.startSec + o.durationSec,
+			),
+		[demoOverlayClips, demoTimeSec],
+	);
+
+	const sidebarSection: RailSection =
+		mode === "media" ? "media" : mode === "rec" ? "record" : chatOpen ? "ai" : "projects";
+
+	const handleSidebarSelect = useCallback(
+		(section: RailSection) => {
+			if (section === "home") {
+				setOpenProjectOpen(true);
+				return;
+			}
+			if (section === "projects") {
+				handleModeChange("edit");
+				setChatOpen(false);
+				return;
+			}
+			if (section === "media") {
+				handleModeChange("media");
+				return;
+			}
+			if (section === "record") {
+				handleModeChange("rec");
+				return;
+			}
+			if (section === "ai") {
+				if (mode !== "edit") handleModeChange("edit");
+				setChatOpen((v) => !v);
+				return;
+			}
+			if (section === "settings") {
+				openDialog("providers");
+				return;
+			}
+			if (section === "help") {
+				handleOpenSettings();
+			}
+		},
+		[handleModeChange, mode, openDialog, handleOpenSettings],
 	);
 
 	const transcriptProps = {
@@ -1630,266 +2275,541 @@ export function NewEditorShell() {
 	};
 
 	return (
-		<div
-			className={v4.app}
-			style={{ gridTemplateRows: `58px 1fr ${showTimeline ? timelineRow : "0px"}` }}
-		>
-			<NativePlaybackSync
-				visibleClips={visibleClips}
-				clips={clips}
-				playUneditedTimeline={voiceoverRecording}
-			/>
-			<EditorTopBar
-				mode={mode}
-				onModeChange={setMode}
-				projectTitle={project?.title ?? null}
-				dirty={dirty}
-				canExport={hasAsset}
-				// The stacks are plain arrays, not state; every push or pop comes with a document
-				// write, which re-renders this shell, so reading them here is never stale.
-				canUndo={undoStack.length > 0}
-				canRedo={redoStack.length > 0}
-				chatOpen={chatOpen}
-				actions={{
-					openProject: () => setOpenProjectOpen(true),
-					newProject: () => setNewProjectOpen(true),
-					save: () => void handleSave(),
-					export: handleExport,
-					openSettings: handleOpenSettings,
-					renameProject: handleRenameProject,
-					toggleChat: () => setChatOpen((v) => !v),
-					openProviderSettings: () => openDialog("providers"),
-					showAbout: handleShowAbout,
-					checkForUpdates: handleCheckForUpdates,
-					undo: runUndo,
-					redo: runRedo,
-				}}
-			/>
+		<MotionConfig reducedMotion="user">
+			<div
+				className="h-screen w-screen overflow-hidden bg-black text-[#ECEFF2] grid grid-cols-[68px_minmax(0,1fr)] pr-3.5 pb-3.5 pt-1"
+				style={{ gridTemplateRows: `58px 1fr ${showTimeline ? timelineRow : "0px"}` }}
+			>
+				<NativePlaybackSync
+					visibleClips={visibleClips}
+					clips={clips}
+					playUneditedTimeline={voiceoverRecording}
+				/>
 
-			<div className={v4.body} style={{ gridTemplateColumns: bodyColumns }}>
-				{mode === "edit" && chatOpen ? (
-					<>
-						<aside className={v4.agent} aria-label={te("shell.aiEditor")}>
-							<ChatStripPanel />
-						</aside>
-						<div
-							className={v4.chatResizeHandle}
-							style={{ left: chatWidthPx }}
-							role="separator"
-							aria-orientation="vertical"
-							aria-label={te("shell.resizeChatPanel")}
-							onPointerDown={startChatResize}
-						/>
-					</>
-				) : null}
+				{/* Far-Left Slim 68px MOMO Rail */}
+				<div className="col-start-1 row-span-full h-full">
+					<MomoSidebar
+						activeSection={sidebarSection}
+						onSelectSection={handleSidebarSelect}
+						onOpenLicense={() => {
+							void import("@/lib/commercial/license").then(({ useCommercialStore }) => {
+								useCommercialStore.getState().setActivateModalOpen(true);
+							});
+						}}
+					/>
+				</div>
 
-				<section className={v4.stage} aria-label={te("shell.previewStage")}>
+				{/* Top Bar */}
+				<div className="col-start-2 row-start-1 min-w-0 flex flex-col justify-center">
+					<MomoTopBar
+						projectName={project?.title ?? "First Project"}
+						projects={projectSummaries}
+						activeProjectId={projectId}
+						onSelectProject={(id) => void handleSelectProject(id)}
+						onNewProject={() => setNewProjectOpen(true)}
+						onOpenProjectModal={() => setOpenProjectOpen(true)}
+						onSaveProject={() => {
+							if (hasProject) void handleSave();
+							else toast.success("工作台当前草稿状态已自动暂存");
+						}}
+						onRenameProject={(name) => {
+							if (hasProject) void handleRenameProject(name);
+							else toast.info("创建本地工程后将持久化重命名工程文件");
+						}}
+						onBackHome={() => setOpenProjectOpen(true)}
+						activeTool={activeTool}
+						onSelectTool={setActiveTool}
+						textOverlayVisible={manualTextOverlay}
+						onToggleTextOverlay={() => {
+							setManualTextOverlay((v) => !v);
+							toast.info(manualTextOverlay ? "已隐藏文字标注预览" : "已显示文字标注预览");
+						}}
+						textCaption={demoCaptionText}
+						onChangeTextCaption={(val) => {
+							setDemoCaptionText(val);
+							setDemoOverlayClips((prev) =>
+								prev.map((o) => (o.kind === "Text" ? { ...o, label: val || "文字标注" } : o)),
+							);
+						}}
+						onAddTextOverlay={() => handleAddTextAtPlayhead()}
+						onAddZoomRegion={handleAddZoomAtPlayhead}
+						onSplitAtPlayhead={handleSplitAtPlayhead}
+						onToggleInspector={() => setInspectorOpen((v) => !v)}
+						onOpenInspectorFacet={(nextFacet) => {
+							setFacet(nextFacet);
+							setInspectorOpen(true);
+						}}
+						inspectorOpen={inspectorOpen}
+						bookmarkedTimes={bookmarkedTimes}
+						currentTime={activeDemoTime}
+						onToggleBookmark={() => {
+							const sec = Math.round(activeDemoTime);
+							setBookmarkedTimes((prev) =>
+								prev.includes(sec) ? prev.filter((x) => x !== sec) : [...prev, sec],
+							);
+							toast.success(`已标记时间点 ${sec}s`);
+						}}
+						chatOpen={chatOpen}
+						onToggleChat={() => setChatOpen((v) => !v)}
+						toggleChatAriaLabel={te("topbar.toggleChatPanel")}
+						onOpenExport={handleExport}
+						onOpenProviders={() => openDialog("providers")}
+						onOpenShortcuts={handleOpenSettings}
+						onNotify={(msg) => toast.info(msg)}
+					/>
+				</div>
+
+				{/* Upper 3-Column MOMO Studio Row */}
+				<div className="col-start-2 row-start-2 h-0 min-h-full min-w-0 flex gap-3.5 overflow-hidden pb-3.5 relative">
 					{mode === "edit" ? (
 						<>
-							<div
-								style={{
-									position: "absolute",
-									inset: 0,
-									// Right padding reserves just enough room for the floating
-									// inspector (facet rail ~74px, or the full panel ~320px when
-									// open) so the video resizes into the remaining space instead
-									// of sitting underneath it. Nothing floats over the other
-									// edges — playback transport lives in the timeline header
-									// (TransportBar, rendered from V4Timeline) instead of
-									// overlaying the preview — so top/bottom/left only need a
-									// thin margin off the stage's rounded corners, not a large
-									// fixed chunk that dwarfs the card on smaller windows.
-									//
-									// Native compositor: the D3D overlay is an opaque, always-on-top
-									// design lets the translucent panel float over the video, but the
-									// preview is now a plain in-DOM <canvas> (no OS window/airspace
-									// issue) — still reserve the inspector's real footprint (right:20 +
-									// rail:50 + gap:10 + panel ≈ 80 + panel, +a small gap) so it doesn't
-									// draw its own translucent panel flush against the canvas edge. The
-									// panel's width is `--inspector-w` (see .stage), so the room follows it.
-									padding: `16px ${inspectorOpen ? "calc(var(--inspector-w, 300px) + 100px)" : "74px"} 16px 16px`,
-									boxSizing: "border-box",
-								}}
-							>
-								<Preview
-									hasProject={hasProject}
-									onRecord={() => setMode("rec")}
-									hasAsset={hasAsset}
-									videoSources={videoSources}
-									// While the timeline is empty the preview mounts this asset rather
-									// than whichever one sorts first, so the clip `handleLoadedMetadata`
-									// seeds comes from the video it is sized against.
-									primaryAssetId={document?.project.primaryAssetId}
-									// Imported audio tracks (issue #350). `videoSources` already
-									// resolves a URL for every asset (audio included), so it doubles as
-									// the audio source list; VirtualPreview looks each track up by assetId.
-									// Nothing already on the timeline plays while a take is being
-									// recorded. On speakers it bleeds straight into the microphone
-									// and lands in the new take; even on headphones, narrating over
-									// an earlier voiceover is not what the button offers. The video
-									// itself keeps playing — that is what the user is narrating to.
-									audioTracks={voiceoverRecording ? NO_AUDIO_TRACKS : tl.audioTracks}
-									audioSources={videoSources}
-									clips={clips}
-									zoomRegions={tl.zoomRegions}
-									speedRegions={tl.speedRegions}
-									playUneditedTimeline={voiceoverRecording}
-									cameraFullscreenRegions={tl.cameraFullscreenRegions}
-									trimRanges={tl.trimRanges}
-									selectedZoomRegionId={tl.selection?.kind === "zoom" ? tl.selection.id : null}
-									onZoomFocusChange={tl.updateZoomFocusLive}
-									onZoomFocusCommit={() => void tl.commitZoomFocus()}
-									annotationRegions={tl.annotationRegions}
-									selectedAnnotationId={
-										tl.selection?.kind === "annotation" ? tl.selection.id : null
+							<MomoStylePanel
+								selectedStyleId={selectedStyleId}
+								onSelectStyle={(id) => {
+									setSelectedStyleId(id);
+									const style = STYLE_OPTIONS.find((s) => s.id === id);
+									if (style && hasProject) {
+										void updateEditorSettings({
+											padding: style.padding,
+											borderRadius: style.borderRadius,
+											shadowIntensity: style.shadowIntensity,
+										});
 									}
-									onSelectAnnotation={(id) => tl.selectRegion("annotation", id)}
-									// Live seulement : appelé à chaque mouvement de souris pour que le
-									// compositeur natif suive le geste. L'écriture disque se fait une fois,
-									// au relâchement, via `onAnnotationCommit`.
-									onAnnotationChange={tl.updateAnnotationLive}
-									onAnnotationBlurDataChange={(id, blurData) =>
-										tl.updateAnnotationLive(id, { blurData })
-									}
-									onAnnotationCommit={() => void tl.commitAnnotationChange()}
-									seekTarget={seekTarget}
-									onTimeChange={handleTimeChange}
-									onSeek={handleSeek}
-									onLoadedMetadata={handleLoadedMetadata}
-									onVideoElement={setVideoElement}
-									playing={playing}
-								/>
-							</div>
-							<FloatingInspector
-								facet={facet}
-								open={inspectorOpen}
-								tl={tl}
-								onFacetChange={(f) => {
-									setFacet(f);
-									setInspectorOpen(true);
 								}}
-								onToggleOpen={() => setInspectorOpen((v) => !v)}
-								clips={tl.clips}
-								onEditClip={setEditClipTarget}
-								transcriptProps={transcriptProps}
+								selectedFilterId={selectedFilterId}
+								onSelectFilter={(id) => {
+									setSelectedFilterId(id);
+									const flt = FILTER_OPTIONS.find((f) => f.id === id);
+									if (flt && hasProject && flt.backgroundBlur !== undefined) {
+										void updateEditorSettings({ backgroundBlur: flt.backgroundBlur });
+									}
+								}}
 							/>
+
+							<MomoViewport
+								hasRealPreview={Boolean(hasProject && hasAsset && videoSources.length > 0)}
+								realPreviewNode={
+									<Preview
+										hasProject={hasProject}
+										onRecord={() => setMode("rec")}
+										hasAsset={hasAsset}
+										videoSources={videoSources}
+										primaryAssetId={document?.project.primaryAssetId}
+										audioTracks={voiceoverRecording ? NO_AUDIO_TRACKS : tl.audioTracks}
+										audioSources={videoSources}
+										clips={clips}
+										zoomRegions={tl.zoomRegions}
+										speedRegions={tl.speedRegions}
+										playUneditedTimeline={voiceoverRecording}
+										cameraFullscreenRegions={tl.cameraFullscreenRegions}
+										trimRanges={tl.trimRanges}
+										selectedZoomRegionId={tl.selection?.kind === "zoom" ? tl.selection.id : null}
+										onZoomFocusChange={tl.updateZoomFocusLive}
+										onZoomFocusCommit={() => void tl.commitZoomFocus()}
+										annotationRegions={tl.annotationRegions}
+										selectedAnnotationId={
+											tl.selection?.kind === "annotation" ? tl.selection.id : null
+										}
+										onSelectAnnotation={(id) => tl.selectRegion("annotation", id)}
+										onAnnotationChange={tl.updateAnnotationLive}
+										onAnnotationBlurDataChange={(id, blurData) =>
+											tl.updateAnnotationLive(id, { blurData })
+										}
+										onAnnotationCommit={() => void tl.commitAnnotationChange()}
+										seekTarget={seekTarget}
+										onTimeChange={handleTimeChange}
+										onSeek={handleSeek}
+										onLoadedMetadata={handleLoadedMetadata}
+										onVideoElement={setVideoElement}
+										playing={playing}
+									/>
+								}
+								activeClip={activeDemoClip.clip}
+								currentTime={activeDemoTime}
+								clipProgress={activeDemoClip.progress}
+								isPlaying={hasAsset ? playing : demoPlaying}
+								onTogglePlay={() => (hasAsset ? togglePlay() : setDemoPlaying((p) => !p))}
+								format={activeFormat}
+								selectedStyleId={selectedStyleId}
+								selectedFilterId={selectedFilterId}
+								activeOverlayEffect={activeDemoOverlay?.effectKey ?? "none"}
+								textCaption={
+									activeDemoOverlay?.kind === "Text" && activeDemoOverlay.label
+										? activeDemoOverlay.label
+										: demoCaptionText
+								}
+								showTextCaption={manualTextOverlay || activeDemoOverlay?.kind === "Text"}
+								blurStrengthActive={false}
+								onStartRecord={() => handleModeChange("rec")}
+								onImportVideo={() => void handleImportVideoPicker()}
+								onOpenProject={() => setOpenProjectOpen(true)}
+							/>
+
+							{chatOpen ? (
+								<aside
+									aria-label={te("shell.aiEditor")}
+									className="w-[292px] shrink-0 h-full momo-surface rounded-[24px] overflow-hidden flex flex-col"
+								>
+									<ChatStripPanel />
+								</aside>
+							) : (
+								<MomoPromptPanel
+									mode={promptMode}
+									onChangeMode={(m) => {
+										setPromptMode(m);
+										if (m === "ai") setChatOpen(true);
+									}}
+									script={draftScript}
+									onChangeScript={setDraftScript}
+									format={activeFormat}
+									onChangeFormat={(fmt) => {
+										pushDemoHistory();
+										setAspectFormat(fmt);
+										if (hasProject) void updateEditorSettings({ aspectRatio: fmt });
+									}}
+									quality={qualityTier}
+									onChangeQuality={(q) => {
+										setQualityTier(q);
+										toast.success(`导出分辨率已切换为 ${q}`);
+									}}
+									onSubmitPrompt={() => {
+										const text = draftScript.trim();
+										if (!text) {
+											setChatOpen(true);
+											return;
+										}
+										const parsed = interpretMomoDirective(text);
+										if (parsed) {
+											if (parsed.format || parsed.styleId || parsed.filterId) pushDemoHistory();
+											if (parsed.format) {
+												setAspectFormat(parsed.format);
+												if (hasProject) void updateEditorSettings({ aspectRatio: parsed.format });
+											}
+											if (parsed.styleId) setSelectedStyleId(parsed.styleId);
+											if (parsed.filterId) setSelectedFilterId(parsed.filterId);
+											if (parsed.action === "zoom") handleAddZoomAtPlayhead();
+											else if (parsed.action === "text") handleAddTextAtPlayhead(text);
+											else if (parsed.action === "split") handleSplitAtPlayhead();
+											else if (parsed.action === "export") handleExport();
+											else if (parsed.action === "record") handleModeChange("rec");
+											else if (parsed.summary) toast.success(parsed.summary);
+										}
+										useChatPromptBus.getState().submit(text);
+										setDraftScript("");
+									}}
+									onInsertSample={() => {
+										const next =
+											AI_SAMPLE_PROMPTS[Math.floor(Math.random() * AI_SAMPLE_PROMPTS.length)];
+										setDraftScript(next);
+									}}
+									onNotify={(msg) => toast.info(msg)}
+								/>
+							)}
+
+							{inspectorOpen ? (
+								<FloatingInspector
+									facet={facet}
+									open={inspectorOpen}
+									tl={tl}
+									onFacetChange={(f) => {
+										setFacet(f);
+										setInspectorOpen(true);
+									}}
+									onToggleOpen={() => setInspectorOpen((v) => !v)}
+									clips={tl.clips}
+									onEditClip={setEditClipTarget}
+									transcriptProps={transcriptProps}
+								/>
+							) : null}
 						</>
 					) : mode === "media" ? (
-						<MediaStage onAddToTimeline={handleDropAsset} />
+						<div className="flex-1 min-w-0 h-full momo-surface rounded-[24px] overflow-hidden relative">
+							<MediaStage onAddToTimeline={handleDropAsset} />
+						</div>
 					) : (
-						<RecStage
-							onStartRecording={() => void handleNewRecording()}
-							onClose={() => setMode("edit")}
-						/>
+						<div className="flex-1 min-w-0 h-full momo-surface rounded-[24px] overflow-hidden relative">
+							<RecStage
+								onStartRecording={() => void handleNewRecording()}
+								onClose={() => setMode("edit")}
+							/>
+						</div>
 					)}
-				</section>
-			</div>
+				</div>
 
-			{/* Timeline footer (hidden in Rec mode) — rebuilt from the v4 design. */}
-			{showTimeline ? (
-				<div
-					style={{
-						position: "relative",
-						gridRow: 3,
-						minHeight: 0,
-						background: "var(--surface)",
-						borderTop: "1px solid var(--shell-rule)",
-					}}
-				>
-					{mode !== "media" ? (
+				{/* Bottom Full-Width 3-Track MOMO Timeline Dock */}
+				{showTimeline ? (
+					<div className="col-start-2 row-start-3 h-full min-h-0 flex flex-col relative">
 						<div
-							className={v4.timelineResizeHandle}
 							role="separator"
 							aria-orientation="horizontal"
 							aria-label={te("shell.resizeTimeline")}
 							onPointerDown={startTimelineResize}
+							className="absolute -top-1.5 left-4 right-4 h-2 cursor-row-resize z-30"
 						/>
-					) : null}
-					<V4Timeline
-						onAnnotationRowCountChange={setAnnotationRowCount}
-						tl={tl}
-						setCurrentTime={handleSeek}
-						variant={mode === "media" ? "media" : "edit"}
-						onDropAsset={handleDropAsset}
-						videoSources={videoSources}
-						playing={playing}
-						onTogglePlay={togglePlay}
-						onAddVoiceover={openVoiceoverFlow}
-						onEditClip={setEditClipTarget}
-					/>
-				</div>
-			) : null}
-
-			{/* Modals */}
-			<OpenProjectModal
-				open={openProjectOpen}
-				onClose={() => setOpenProjectOpen(false)}
-				projects={projectSummaries}
-				activeProjectId={projectId}
-				onSelect={handleSelectProject}
-				onDelete={handleDeleteProject}
-				loadRecordings={nativeBridgeClient.aiEdition.recordings}
-				onBrowse={handleBrowseProject}
-			/>
-			<NewProjectModal
-				open={newProjectOpen}
-				onClose={() => setNewProjectOpen(false)}
-				onCreate={handleCreateProject}
-			/>
-			<EditClipModal
-				open={editClipTarget !== null}
-				onClose={() => setEditClipTarget(null)}
-				clip={editClipTarget}
-				assetMeta={
-					editClipTarget
-						? {
-								label:
-									document?.assets.find((a) => a.id === editClipTarget.assetId)?.label ??
-									editClipTarget.assetId,
-								durationSec: document?.assets.find((a) => a.id === editClipTarget.assetId)
-									?.durationSec,
+						<MomoTimeline
+							videoClips={activeVideoList}
+							audioClips={activeAudioList}
+							overlayClips={activeOverlayList}
+							selectedVideoId={
+								hasAsset ? (tl.clipSelection ?? activeVideoList[0]?.id ?? "") : selectedDemoVideoId
 							}
-						: null
-				}
-				videoSources={videoSources}
-				onApply={(sStart, sEnd, cropRegion) => {
-					if (!editClipTarget) return;
-					const clipId = editClipTarget.id;
-					// One user action, one document, one save. This used to be two calls —
-					// `updateClipSourceRange` then `updateClipCrop` — each building its next
-					// document from the same pre-Apply one, so the second write clobbered the
-					// first and one of the two edits vanished silently (#355). It goes on the
-					// shared write queue for the same reason every other timeline edit does:
-					// so it can't clobber, or be clobbered by, a save already in flight.
-					void enqueueTimelineWrite(() => tl.applyClipEdit(clipId, sStart, sEnd, cropRegion));
-					setEditClipTarget(null);
-				}}
-			/>
-			<UnsavedChangesModal
-				open={unsavedPrompt !== null}
-				onClose={() => {
-					unsavedPrompt?.resolve("cancel");
-					setUnsavedPrompt(null);
-				}}
-				action={unsavedPrompt?.action ?? "new"}
-				onChoose={handleConfirmUnsaved}
-			/>
-			<ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} document={document} />
-			<AddAudioLayerDialog
-				open={voiceoverFlow !== null}
-				maxDurationSec={voiceoverFlow?.maxDurationSec ?? 0}
-				onClose={() => {
-					// Belt and braces: the recorder's own stop handler clears this, but a
-					// flow that ends any other way must not leave the timeline muted.
-					setVoiceoverRecording(false);
-					setVoiceoverFlow(null);
-				}}
-				onComplete={(assetId, durationSec) => {
-					void handleVoiceoverReady(assetId, durationSec);
-				}}
-				onRecordingStart={handleVoiceoverRecordingStart}
-				onRecordingStop={handleVoiceoverRecordingStop}
-			/>
-		</div>
+							selectedAudioId={
+								hasAsset
+									? (tl.selectedAudioTrackId ?? activeAudioList[0]?.id ?? "")
+									: selectedDemoAudioId
+							}
+							selectedOverlayId={selectedDemoOverlayId}
+							activeTrackType={activeTrackType}
+							onSelectVideo={(id) => {
+								setActiveTrackType("video");
+								if (hasAsset) tl.selectClip(id);
+								else setSelectedDemoVideoId(id);
+							}}
+							onSelectAudio={(id) => {
+								setActiveTrackType("audio");
+								if (hasAsset) tl.selectAudioTrack(id);
+								else setSelectedDemoAudioId(id);
+							}}
+							onSelectOverlay={(id) => {
+								setActiveTrackType("overlay");
+								setSelectedDemoOverlayId(id);
+								if (hasAsset) {
+									const isZoom = tl.zoomRegions.some((z) => z.id === id);
+									tl.selectRegion(isZoom ? "zoom" : "annotation", id);
+								}
+							}}
+							onMoveVideo={
+								hasAsset
+									? undefined
+									: (id, nextStartSec) => {
+											setDemoVideoClips((prev) =>
+												prev.map((c) => (c.id === id ? { ...c, startSec: nextStartSec } : c)),
+											);
+										}
+							}
+							onTrimVideo={
+								hasAsset
+									? undefined
+									: (id, nextStartSec, nextDurationSec) => {
+											setDemoVideoClips((prev) =>
+												prev.map((c) =>
+													c.id === id
+														? { ...c, startSec: nextStartSec, durationSec: nextDurationSec }
+														: c,
+												),
+											);
+										}
+							}
+							onMoveAudio={(id, nextStartSec) => {
+								if (hasAsset) {
+									const target = mappedRealAudioClips.find((a) => a.id === id);
+									const dur = target?.durationSec ?? 5;
+									void tl.placeAudioTrack(id, {
+										startMs: Math.round(nextStartSec * 1000),
+										endMs: Math.round((nextStartSec + dur) * 1000),
+									});
+									return;
+								}
+								setDemoAudioClips((prev) =>
+									prev.map((a) => (a.id === id ? { ...a, startSec: nextStartSec } : a)),
+								);
+							}}
+							onMoveOverlay={(id, nextStartSec) => {
+								if (hasAsset) {
+									const target = mappedRealOverlayClips.find((o) => o.id === id);
+									if (!target) return;
+									const startMs = Math.round(nextStartSec * 1000);
+									const endMs = Math.round((nextStartSec + target.durationSec) * 1000);
+									if (target.kind === "Effect") void tl.updateZoomSpan(id, startMs, endMs);
+									else void tl.updateAnnotationSpan(id, startMs, endMs);
+									return;
+								}
+								setDemoOverlayClips((prev) =>
+									prev.map((o) => (o.id === id ? { ...o, startSec: nextStartSec } : o)),
+								);
+							}}
+							onEditOverlay={(id) => {
+								setActiveTrackType("overlay");
+								setSelectedDemoOverlayId(id);
+								if (hasAsset) {
+									const isZoom = tl.zoomRegions.some((z) => z.id === id);
+									tl.selectRegion(isZoom ? "zoom" : "annotation", id);
+									setFacet(isZoom ? "cursor" : "transcript");
+									setInspectorOpen(true);
+									return;
+								}
+								const item = demoOverlayClips.find((o) => o.id === id);
+								if (!item) return;
+								if (item.kind === "Text") {
+									setDemoCaptionText(item.label);
+									setManualTextOverlay(true);
+									toast.info(`已选中字幕「${item.label}」，可在顶栏 T 菜单修改文字内容`);
+								} else {
+									setDemoTimeSec(item.startSec + 0.5);
+									toast.info(`已定位至效果「${item.label}」(${item.startSec}s)`);
+								}
+							}}
+							currentTime={activeDemoTime}
+							maxSeconds={timelineMaxSec}
+							onSeek={(sec) => (hasAsset ? handleSeek(sec) : setDemoTimeSec(sec))}
+							isPlaying={hasAsset ? playing : demoPlaying}
+							onTogglePlay={() => (hasAsset ? togglePlay() : setDemoPlaying((p) => !p))}
+							onJumpSeconds={(delta) =>
+								hasAsset
+									? handleSeek(Math.max(0, storeCurrentTimeSec + delta))
+									: setDemoTimeSec((t) => Math.max(0, Math.min(80, t + delta)))
+							}
+							onJumpClip={(dir) => {
+								if (activeVideoList.length === 0) return;
+								const currentIdx = activeVideoList.findIndex(
+									(c) =>
+										activeDemoTime >= c.startSec && activeDemoTime <= c.startSec + c.durationSec,
+								);
+								const nextIdx =
+									currentIdx === -1
+										? 0
+										: Math.max(0, Math.min(activeVideoList.length - 1, currentIdx + dir));
+								const target = activeVideoList[nextIdx];
+								if (target) {
+									if (hasAsset) handleSeek(target.startSec);
+									else setDemoTimeSec(target.startSec);
+								}
+							}}
+							canUndo={hasProject ? undoStack.length > 0 : demoPast.length > 0}
+							canRedo={hasProject ? redoStack.length > 0 : demoFuture.length > 0}
+							canDelete={
+								hasAsset
+									? Boolean(
+											tl.selection ||
+												(activeTrackType === "audio" && tl.selectedAudioTrackId) ||
+												activeVideoList.length > 1,
+										)
+									: activeTrackType !== "video" || demoVideoClips.length > 1
+							}
+							onUndo={() => (hasProject ? runUndo() : runDemoUndo())}
+							onRedo={() => (hasProject ? runRedo() : runDemoRedo())}
+							onSplitSelected={handleSplitAtPlayhead}
+							onDeleteSelected={handleDeleteActiveSelection}
+							onAddVideoClip={() => void handleImportVideoPicker()}
+							onAddAudioClip={() => {
+								if (hasAsset) {
+									openVoiceoverFlow();
+									return;
+								}
+								if (webAudioInputRef.current) {
+									webAudioInputRef.current.click();
+									return;
+								}
+							}}
+							onAddOverlayClip={() => handleAddTextAtPlayhead()}
+							bookmarkedTimes={bookmarkedTimes}
+							compactZoom={compactZoom}
+							onToggleCompactZoom={() => setCompactZoom((v) => !v)}
+							onNotify={(msg) => toast.info(msg)}
+						/>
+					</div>
+				) : null}
+
+				{/* Modals */}
+				<OpenProjectModal
+					open={openProjectOpen}
+					onClose={() => setOpenProjectOpen(false)}
+					projects={projectSummaries}
+					activeProjectId={projectId}
+					onSelect={handleSelectProject}
+					onDelete={handleDeleteProject}
+					loadRecordings={nativeBridgeClient.aiEdition.recordings}
+					onBrowse={handleBrowseProject}
+				/>
+				<NewProjectModal
+					open={newProjectOpen}
+					onClose={() => setNewProjectOpen(false)}
+					onCreate={handleCreateProject}
+				/>
+				<EditClipModal
+					open={editClipTarget !== null}
+					onClose={() => setEditClipTarget(null)}
+					clip={editClipTarget}
+					assetMeta={
+						editClipTarget
+							? {
+									label:
+										document?.assets.find((a) => a.id === editClipTarget.assetId)?.label ??
+										editClipTarget.assetId,
+									durationSec: document?.assets.find((a) => a.id === editClipTarget.assetId)
+										?.durationSec,
+								}
+							: null
+					}
+					videoSources={videoSources}
+					onApply={(sStart, sEnd, cropRegion) => {
+						if (!editClipTarget) return;
+						const clipId = editClipTarget.id;
+						// One user action, one document, one save. This used to be two calls —
+						// `updateClipSourceRange` then `updateClipCrop` — each building its next
+						// document from the same pre-Apply one, so the second write clobbered the
+						// first and one of the two edits vanished silently (#355). It goes on the
+						// shared write queue for the same reason every other timeline edit does:
+						// so it can't clobber, or be clobbered by, a save already in flight.
+						void enqueueTimelineWrite(() => tl.applyClipEdit(clipId, sStart, sEnd, cropRegion));
+						setEditClipTarget(null);
+					}}
+				/>
+				<UnsavedChangesModal
+					open={unsavedPrompt !== null}
+					onClose={() => {
+						unsavedPrompt?.resolve("cancel");
+						setUnsavedPrompt(null);
+					}}
+					action={unsavedPrompt?.action ?? "new"}
+					onChoose={handleConfirmUnsaved}
+				/>
+				<ExportDialog
+					open={exportOpen}
+					onClose={() => setExportOpen(false)}
+					document={document}
+					initialQuality={
+						qualityTier.startsWith("4K")
+							? "source"
+							: qualityTier.startsWith("1080")
+								? "good"
+								: "medium"
+					}
+				/>
+				<input
+					ref={webVideoInputRef}
+					type="file"
+					accept="video/*"
+					className="hidden"
+					aria-hidden="true"
+					onChange={(e) => void handleBrowserVideoSelected(e)}
+				/>
+				<input
+					ref={webAudioInputRef}
+					type="file"
+					accept="audio/*"
+					className="hidden"
+					aria-hidden="true"
+					onChange={(e) => void handleBrowserAudioSelected(e)}
+				/>
+				<audio ref={demoAudioRef} className="hidden" aria-hidden="true" />
+				<CommercialLicenseModal />
+				<AddAudioLayerDialog
+					open={voiceoverFlow !== null}
+					maxDurationSec={voiceoverFlow?.maxDurationSec ?? 0}
+					onClose={() => {
+						// Belt and braces: the recorder's own stop handler clears this, but a
+						// flow that ends any other way must not leave the timeline muted.
+						setVoiceoverRecording(false);
+						setVoiceoverFlow(null);
+					}}
+					onComplete={(assetId, durationSec) => {
+						void handleVoiceoverReady(assetId, durationSec);
+					}}
+					onRecordingStart={handleVoiceoverRecordingStart}
+					onRecordingStop={handleVoiceoverRecordingStop}
+				/>
+			</div>
+		</MotionConfig>
 	);
 }

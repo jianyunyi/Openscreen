@@ -32,8 +32,8 @@ function release(tag: string) {
 		ok: true,
 		status: 200,
 		json: async () => ({
-			tag_name: tag,
-			html_url: `https://github.com/getopenscreen/openscreen/releases/tag/${tag}`,
+			version: tag.replace(/^v/, ""),
+			releaseUrl: "https://zhique.us.ci/download/win",
 			draft: false,
 			prerelease: false,
 		}),

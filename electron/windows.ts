@@ -28,7 +28,10 @@ import { usesWaylandBackend } from "./wayland";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const APP_ROOT = path.join(__dirname, "..");
-const VITE_DEV_SERVER_URL = process.env["VITE_DEV_SERVER_URL"];
+const VITE_DEV_SERVER_URL = process.env["VITE_DEV_SERVER_URL"]?.replace(
+	"://localhost:",
+	"://127.0.0.1:",
+);
 const RENDERER_DIST = path.join(APP_ROOT, "dist");
 const HEADLESS = process.env["HEADLESS"] === "true";
 
@@ -526,7 +529,12 @@ export function createHudOverlayWindow(): BrowserWindow {
 		if (!HEADLESS) win.show();
 	});
 
+	win.webContents.on("console-message", (_event, level, message, line, sourceId) => {
+		console.info(`[editor-webContents:${level}] ${message} (${sourceId}:${line})`);
+	});
+
 	win.webContents.on("did-finish-load", () => {
+		console.info("[window] Editor did-finish-load url=", win.webContents.getURL());
 		win?.webContents.send("main-process-message", new Date().toLocaleString());
 	});
 
@@ -607,7 +615,7 @@ export function createEditorWindow(query: Record<string, string> = {}): BrowserW
 		resizable: true,
 		alwaysOnTop: false,
 		skipTaskbar: false,
-		title: "OpenScreen",
+		title: "纸雀",
 		backgroundColor: "#09090b",
 		show: false, // shown via ready-to-show to avoid white flash on first load
 		webPreferences: {
@@ -686,7 +694,14 @@ export function createEditorWindow(query: Record<string, string> = {}): BrowserW
 
 	// Show only once painted to avoid a white flash on cold Vite start.
 	win.once("ready-to-show", () => {
-		if (!HEADLESS) win.show();
+		console.info("[window] Editor window ready-to-show -> showing and focusing");
+		if (!HEADLESS) {
+			win.show();
+			win.focus();
+		}
+	});
+	win.webContents.on("did-fail-load", (_e, code, desc, url) => {
+		console.error(`[window] Editor did-fail-load: code=${code} desc=${desc} url=${url}`);
 	});
 
 	// Inject dark background before any React paint so the sub-titlebar area never
@@ -704,7 +719,12 @@ export function createEditorWindow(query: Record<string, string> = {}): BrowserW
 			});
 	});
 
+	win.webContents.on("console-message", (_event, level, message, line, sourceId) => {
+		console.info(`[editor-webContents:${level}] ${message} (${sourceId}:${line})`);
+	});
+
 	win.webContents.on("did-finish-load", () => {
+		console.info("[window] Editor did-finish-load url=", win.webContents.getURL());
 		win?.webContents.send("main-process-message", new Date().toLocaleString());
 	});
 

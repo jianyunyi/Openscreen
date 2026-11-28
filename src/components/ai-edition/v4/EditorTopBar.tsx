@@ -1,6 +1,7 @@
 import {
 	ChevronDown,
 	CircleArrowDown,
+	Crown,
 	Download,
 	FolderOpen,
 	FolderPlus,
@@ -25,6 +26,8 @@ import { useShortcuts } from "@/contexts/ShortcutsContext";
 import { useTheme } from "@/hooks/useTheme";
 import { useUpdateBadge } from "@/hooks/useUpdateBadge";
 import { getAvailableLocales, getLocaleName } from "@/i18n/loader";
+import { brandNameFor, pick, useIsZh } from "@/lib/commercial/brandCopy";
+import { useCommercialStore } from "@/lib/commercial/license";
 import { moveMenuFocus } from "@/lib/menuKeyboard";
 import { formatFirstFixedBinding } from "@/lib/shortcuts";
 import { StylePresetsMenu } from "../StylePresetsMenu";
@@ -90,6 +93,9 @@ export function EditorTopBar({
 	const { isMac } = useShortcuts();
 	const savedLabel = dirty ? t("topbar.unsaved") : t("topbar.saved");
 	const updateBadge = useUpdateBadge();
+	const isPro = useCommercialStore((s) => s.isPro);
+	const setActivateModalOpen = useCommercialStore((s) => s.setActivateModalOpen);
+	const isZh = useIsZh();
 
 	// ponytail: the left side panel only renders in "edit" mode (see
 	// NewEditorShell body), so its toggle is meaningless in Media/Rec —
@@ -158,35 +164,37 @@ export function EditorTopBar({
 			    and the pair reads as the history it is. Same handlers as Ctrl+Z / Ctrl+Shift+Z. */}
 			{/* `aria-disabled`, not `disabled`: a natively disabled button takes no pointer events,
 			    so the tooltip could never open on it. The click does nothing while it is set. */}
-			<Tooltip
-				content={tShortcuts("fixedActions.undo")}
-				shortcut={formatFirstFixedBinding("undo", isMac)}
-			>
-				<button
-					type="button"
-					className={styles.iconBtn}
-					aria-label={tShortcuts("fixedActions.undo")}
-					aria-disabled={!canUndo || undefined}
-					onClick={canUndo ? actions.undo : undefined}
+			<div className={styles.toolCluster}>
+				<Tooltip
+					content={tShortcuts("fixedActions.undo")}
+					shortcut={formatFirstFixedBinding("undo", isMac)}
 				>
-					<Undo2 size={16} />
-				</button>
-			</Tooltip>
-			<Tooltip
-				content={tShortcuts("fixedActions.redo")}
-				shortcut={formatFirstFixedBinding("redo", isMac)}
-			>
-				<button
-					type="button"
-					className={styles.iconBtn}
-					aria-label={tShortcuts("fixedActions.redo")}
-					aria-disabled={!canRedo || undefined}
-					onClick={canRedo ? actions.redo : undefined}
+					<button
+						type="button"
+						className={styles.iconBtn}
+						aria-label={tShortcuts("fixedActions.undo")}
+						aria-disabled={!canUndo || undefined}
+						onClick={canUndo ? actions.undo : undefined}
+					>
+						<Undo2 size={16} />
+					</button>
+				</Tooltip>
+				<Tooltip
+					content={tShortcuts("fixedActions.redo")}
+					shortcut={formatFirstFixedBinding("redo", isMac)}
 				>
-					<Redo2 size={16} />
-				</button>
-			</Tooltip>
-			<StylePresetsMenu />
+					<button
+						type="button"
+						className={styles.iconBtn}
+						aria-label={tShortcuts("fixedActions.redo")}
+						aria-disabled={!canRedo || undefined}
+						onClick={canRedo ? actions.redo : undefined}
+					>
+						<Redo2 size={16} />
+					</button>
+				</Tooltip>
+				<StylePresetsMenu />
+			</div>
 			{updateBadge ? (
 				<Tooltip content={tCommon("actions.updateTo", { version: updateBadge.version })}>
 					<button
@@ -202,6 +210,20 @@ export function EditorTopBar({
 			) : null}
 			<button
 				type="button"
+				data-testid="topbar-pro-button"
+				className={styles.proBtn}
+				data-pro={isPro}
+				onClick={() => setActivateModalOpen(true)}
+			>
+				<Crown size={13} />
+				<span className={styles.proLabel}>
+					{isPro ? pick(isZh, "Pro 会员", "Pro") : pick(isZh, "激活 Pro", "Upgrade")}
+				</span>
+			</button>
+			<ThemeToggle />
+			<LangToggle />
+			<button
+				type="button"
 				className={styles.exportBtn}
 				aria-label={t("topbar.export")}
 				onClick={actions.export}
@@ -211,6 +233,51 @@ export function EditorTopBar({
 				<span className={styles.exportLabel}>{t("topbar.export")}</span>
 			</button>
 		</header>
+	);
+}
+
+/** One-click light / dark studio theme switch beside the language pill. */
+function ThemeToggle() {
+	const { theme, toggle } = useTheme();
+	const tEditor = useScopedT("editor");
+	const label =
+		theme === "dark" ? tEditor("topbar.switchToLightTheme") : tEditor("topbar.switchToDarkTheme");
+	return (
+		<Tooltip content={label}>
+			<button
+				type="button"
+				data-testid="topbar-theme-toggle"
+				className={styles.themeToggleBtn}
+				aria-label={label}
+				aria-pressed={theme === "dark"}
+				onClick={toggle}
+			>
+				{theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+			</button>
+		</Tooltip>
+	);
+}
+
+/** One-click 中 / EN switch. The full 13-locale list stays in the brand menu; this pill only
+ *  flips between the two languages the commercial build is written in. Any non-Chinese locale
+ *  counts as "EN" here, so a click from French lands on Chinese. */
+function LangToggle() {
+	const { locale, setLocale } = useI18n();
+	const isZh = locale.toLowerCase().startsWith("zh");
+	return (
+		<Tooltip content={isZh ? "Switch to English" : "切换为中文"}>
+			<button
+				type="button"
+				data-testid="topbar-lang-toggle"
+				className={styles.langToggle}
+				aria-label={isZh ? "Switch to English" : "切换为中文"}
+				onClick={() => setLocale(isZh ? "en" : "zh-CN")}
+			>
+				<span data-active={isZh}>中</span>
+				<span className={styles.langToggleDivider} aria-hidden />
+				<span data-active={!isZh}>EN</span>
+			</button>
+		</Tooltip>
 	);
 }
 
@@ -247,6 +314,7 @@ function ProjectNameField({
 				onBlur={commit}
 				onKeyDown={(e) => {
 					if (e.key === "Enter") {
+						if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
 						e.preventDefault();
 						commit();
 					} else if (e.key === "Escape") {
@@ -408,7 +476,7 @@ function AppMenu({ actions }: { actions: TopBarActions }) {
 				{/* Decorative: the wordmark beside it already names the app — and, being the
 				    button's only text, is also its accessible name. */}
 				<img src={logoMark} alt="" draggable={false} />
-				<span className={styles.name}>OpenScreen</span>
+				<span className={styles.name}>{brandNameFor(locale.toLowerCase().startsWith("zh"))}</span>
 				<ChevronDown size={13} className={styles.brandChevron} aria-hidden />
 			</button>
 			{open ? (

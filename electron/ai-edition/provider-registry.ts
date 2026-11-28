@@ -31,6 +31,23 @@ export interface ProviderDefinition {
 
 export const PROVIDER_DEFINITIONS: ProviderDefinition[] = [
 	{
+		id: "official-cn",
+		label: "纸雀官方 AI 引擎（免配 Key · 支持自带 Key）",
+		defaultModel: "zhique-ai-auto",
+		authKind: "api-key",
+		supportsReasoningEffort: false,
+		baseUrl: "https://zhique.us.ci/api/ai/v1",
+		envKeys: [
+			"ZHIQUE_HOSTED_AI_KEY",
+			"OPENSCREEN_CN_API_KEY",
+			"DEEPSEEK_API_KEY",
+			"QIANWEN_API_KEY",
+			"DASHSCOPE_API_KEY",
+		],
+		setupHint:
+			"默认使用纸雀官方免配 Key AI 网关（免费版每日 5 次对话，Pro 解锁无限次）；也可以在下方填入您自己的 API Key 或切换其他引擎（使用个人 Key 不消耗官方额度）。",
+	},
+	{
 		id: "anthropic",
 		label: "Claude API",
 		defaultModel: "claude-haiku-4-5",

@@ -6,7 +6,7 @@
 // Format/quality/GIF options live in the dialog's local state. The
 // dialog uses the new shell's modal style.
 
-import { Download, FileVideo, FolderOpen, Loader2, Star } from "lucide-react";
+import { Crown, Download, FileVideo, FolderOpen, Loader2, Lock, Star } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useScopedT } from "@/contexts/I18nContext";
@@ -22,6 +22,13 @@ import type { AxcutDocument } from "@/lib/ai-edition/schema";
 import { getEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { assetCameraSource } from "@/lib/ai-edition/timeline/camera";
 import { resolveClipSourceEndSec } from "@/lib/ai-edition/timeline/clipDuration";
+import { brandNameFor, isZhNow, pick, useIsZh } from "@/lib/commercial/brandCopy";
+import {
+	BRAND_WATERMARK_TEXT,
+	isFreeTierRestricted,
+	useCommercialStore,
+	withCommercialWatermark,
+} from "@/lib/commercial/license";
 import {
 	type ExportFormat,
 	type ExportProgress,
@@ -154,16 +161,29 @@ interface ExportDialogProps {
 	open: boolean;
 	onClose: () => void;
 	document: AxcutDocument | null;
+	initialQuality?: ExportQuality;
 }
 
-export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
+export function ExportDialog({ open, onClose, document, initialQuality }: ExportDialogProps) {
 	const t = useScopedT("editor");
 	const ts = useScopedT("settings");
 	// No usable GPU: the export still applies every effect (output is identical), it
 	// just runs on the software encoder and takes minutes instead of seconds.
 	const cpuCompositor = useIsCpuCompositor();
+	const isZh = useIsZh();
+	const isPro = useCommercialStore((s) => s.isPro);
+	const isFreeRestricted = isFreeTierRestricted(isPro);
 	const [format, setFormat] = useState<ExportFormat>("mp4");
-	const [quality, setQuality] = useState<ExportQuality>("good");
+	const [quality, setQuality] = useState<ExportQuality>(() =>
+		isFreeRestricted ? "medium" : (initialQuality ?? "good"),
+	);
+	useEffect(() => {
+		setQuality((prev) => {
+			if (isFreeRestricted) return "medium";
+			return initialQuality ?? (prev === "medium" ? "good" : prev);
+		});
+	}, [isFreeRestricted, initialQuality]);
+	const effectiveQuality: ExportQuality = isFreeRestricted ? "medium" : quality;
 	const [fps, setFps] = useState<Mp4FrameRate>(60);
 	const [gifFrameRate, setGifFrameRate] = useState<GifFrameRate>(15);
 	const [gifSize, setGifSize] = useState<GifSizePreset>("medium");
@@ -423,8 +443,13 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 				// so the clip list needs no pre-rendering pass.
 				const exportClips = clips;
 
-				const sceneJson = JSON.stringify(sceneDesc);
-				const outDims = tierOutputDims(quality);
+				const activePro = useCommercialStore.getState().ensureLicenseValid();
+				const freeExportRestricted = isFreeTierRestricted(activePro);
+				const finalSceneDesc = freeExportRestricted
+					? withCommercialWatermark(sceneDesc, exportClips, activePro)
+					: sceneDesc;
+				const sceneJson = JSON.stringify(finalSceneDesc);
+				const outDims = tierOutputDims(effectiveQuality);
 				if (exportClips.length === 0) {
 					throw new Error(t("exportDialog.nothingToExport"));
 				}
@@ -547,52 +572,85 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 					<section>
 						<div className={styles.groupLabel}>{t("exportDialog.quality")}</div>
 						<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-							{QUALITY_OPTIONS.map((q) => (
-								<button
-									type="button"
-									key={q.value}
-									disabled={isBusy}
-									onClick={() => setQuality(q.value)}
-									style={{
-										display: "flex",
-										flexDirection: "column",
-										gap: 2,
-										padding: "10px 12px",
-										...choiceStyle(quality === q.value),
-										color: "var(--fg-2)",
-										cursor: "pointer",
-										font: "500 13px/1 var(--font-body)",
-									}}
-								>
-									<span style={{ color: "var(--fg)", fontWeight: 600 }}>{ts(q.labelKey)}</span>
-									{(() => {
-										const dims = tierOutputDims(q.value);
-										if (!dims) return null;
-										// Downscale badge removed everywhere — restated what picking a lower
-										// tier already means, not actionable. The upscale badge asks whether
-										// the clip has to be STRETCHED to fill this frame (`wouldUpscale`),
-										// which is a contain-fit question: a short-side compare read the
-										// letterbox rows a non-16:9 source gets in a 16:9 project as if they
-										// were stretched pixels, and flagged "1080p" on the very frame
-										// "Source" produced unflagged. No "Source" special case any more —
-										// its frame is the source's long side at the project ratio, so its
-										// contain scale is never above 1 and the general test covers it.
-										const isUpscale = smallestSource !== null && wouldUpscale(dims, smallestSource);
-										return (
-											<span
-												style={{
-													font: "500 12px var(--font-body)",
-													fontVariantNumeric: "tabular-nums",
-													color: isUpscale ? "var(--warn)" : "var(--muted)",
-												}}
-											>
-												{dims.width} × {dims.height}
-												{isUpscale ? ` · ${t("exportDialog.qualityUpscaleWarning")}` : ""}
-											</span>
-										);
-									})()}
-								</button>
-							))}
+							{QUALITY_OPTIONS.map((q) => {
+								const isLockedProTier = isFreeRestricted && q.value !== "medium";
+								return (
+									<button
+										type="button"
+										key={q.value}
+										disabled={isBusy}
+										onClick={() => {
+											if (isLockedProTier) {
+												toast.info(
+													pick(
+														isZhNow(),
+														`1080p 与原画无水印导出为「${brandNameFor(true)} Pro」专享，请先输入激活码解锁`,
+														`Watermark-free 1080p and source-quality export are ${brandNameFor(false)} Pro features. Enter a license key to unlock.`,
+													),
+												);
+												useCommercialStore.getState().setActivateModalOpen(true);
+												return;
+											}
+											setQuality(q.value);
+										}}
+										style={{
+											display: "flex",
+											flexDirection: "column",
+											gap: 2,
+											padding: "10px 12px",
+											...choiceStyle(effectiveQuality === q.value),
+											color: "var(--fg-2)",
+											cursor: "pointer",
+											font: "500 13px/1 var(--font-body)",
+										}}
+									>
+										<span
+											style={{
+												display: "inline-flex",
+												alignItems: "center",
+												justifyContent: "space-between",
+												width: "100%",
+												color: "var(--fg)",
+												fontWeight: 600,
+											}}
+										>
+											<span>{ts(q.labelKey)}</span>
+											{isLockedProTier ? (
+												<span
+													style={{
+														display: "inline-flex",
+														alignItems: "center",
+														gap: 2,
+														fontSize: 10,
+														color: "var(--accent)",
+													}}
+												>
+													<Lock size={10} />
+													Pro
+												</span>
+											) : null}
+										</span>
+										{(() => {
+											const dims = tierOutputDims(q.value);
+											if (!dims) return null;
+											const isUpscale =
+												smallestSource !== null && wouldUpscale(dims, smallestSource);
+											return (
+												<span
+													style={{
+														font: "500 12px var(--font-body)",
+														fontVariantNumeric: "tabular-nums",
+														color: isUpscale ? "var(--warn)" : "var(--muted)",
+													}}
+												>
+													{dims.width} × {dims.height}
+													{isUpscale ? ` · ${t("exportDialog.qualityUpscaleWarning")}` : ""}
+												</span>
+											);
+										})()}
+									</button>
+								);
+							})}
 						</div>
 						<div style={{ marginTop: 12 }}>
 							<div className={styles.groupLabel}>{t("exportDialog.frameRate")}</div>
@@ -667,6 +725,79 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 					</section>
 				)}
 
+				{isFreeRestricted ? (
+					<div
+						data-testid="export-free-tier-banner"
+						style={{
+							display: "flex",
+							alignItems: "center",
+							justifyContent: "space-between",
+							gap: 10,
+							padding: "9px 12px",
+							borderRadius: "var(--r-md, 10px)",
+							border: "1px solid var(--brand-vermilion-border, rgba(229, 72, 46, 0.35))",
+							background: "var(--brand-vermilion-soft, rgba(229, 72, 46, 0.08))",
+							fontSize: 12,
+							color: "var(--fg-2)",
+						}}
+					>
+						<span>
+							{pick(
+								isZh,
+								`免费体验版导出限制 720p，且右下角附带「${BRAND_WATERMARK_TEXT}」水印`,
+								`Free tier caps MP4 at 720p and adds a "${BRAND_WATERMARK_TEXT}" watermark`,
+							)}
+						</span>
+						<button
+							type="button"
+							disabled={isBusy}
+							onClick={() => useCommercialStore.getState().setActivateModalOpen(true)}
+							style={{
+								display: "inline-flex",
+								alignItems: "center",
+								gap: 4,
+								flexShrink: 0,
+								padding: "4px 10px",
+								borderRadius: 999,
+								border: "none",
+								background: "var(--accent)",
+								color: "#fff",
+								fontSize: 11.5,
+								fontWeight: 600,
+								cursor: isBusy ? "not-allowed" : "pointer",
+							}}
+						>
+							<Crown size={11} />
+							<span>{pick(isZh, "激活 Pro 去水印", "Unlock Pro")}</span>
+						</button>
+					</div>
+				) : (
+					<div
+						data-testid="export-pro-tier-banner"
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 6,
+							padding: "7px 12px",
+							borderRadius: "var(--r-md, 10px)",
+							border: "1px solid var(--accent-border)",
+							background: "var(--accent-soft)",
+							fontSize: 12,
+							fontWeight: 500,
+							color: "var(--accent)",
+						}}
+					>
+						<Crown size={13} />
+						<span>
+							{pick(
+								isZh,
+								`${brandNameFor(true)} Pro 已激活：支持 1080p / 4K 原画无水印直出`,
+								`${brandNameFor(false)} Pro active: watermark-free 1080p / 4K export unlocked`,
+							)}
+						</span>
+					</div>
+				)}
+
 				<ProgressBlock
 					phase={phase}
 					progress={progress}
@@ -705,6 +836,52 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 						{t("cpuCompositor.exportWarning")}
 					</p>
 				)}
+
+				{isFreeRestricted && phase !== "done" ? (
+					<div
+						style={{
+							display: "flex",
+							alignItems: "center",
+							justifyContent: "space-between",
+							gap: 10,
+							padding: "8px 12px",
+							borderRadius: 10,
+							border: "1px solid var(--border)",
+							background: "var(--surface-warm)",
+							fontSize: 12,
+							color: "var(--fg-2)",
+						}}
+					>
+						<span>
+							{pick(
+								isZhNow(),
+								`免费版导出最高 720p 且右下角含「${BRAND_WATERMARK_TEXT}」水印`,
+								`Free exports are capped at 720p with a "${BRAND_WATERMARK_TEXT}" watermark`,
+							)}
+						</span>
+						<button
+							type="button"
+							onClick={() => useCommercialStore.getState().setActivateModalOpen(true)}
+							style={{
+								display: "inline-flex",
+								alignItems: "center",
+								gap: 4,
+								padding: "4px 8px",
+								borderRadius: 6,
+								border: "1px solid var(--accent)",
+								background: "var(--accent-soft)",
+								color: "var(--fg)",
+								fontWeight: 600,
+								fontSize: 11.5,
+								cursor: "pointer",
+								whiteSpace: "nowrap",
+							}}
+						>
+							<Crown size={12} />
+							<span>{pick(isZhNow(), "激活 Pro 去水印", "Upgrade to remove")}</span>
+						</button>
+					</div>
+				) : null}
 
 				<div
 					style={{

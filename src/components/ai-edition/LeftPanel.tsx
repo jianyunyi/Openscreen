@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Loader2, Square, X } from "lucide-react";
+import { ArrowLeft, Check, Crown, Loader2, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -6,17 +6,27 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip } from "@/components/ui/tooltip";
 import { useEditorDialogActions, useEditorDialogSection } from "@/contexts/EditorDialogsContext";
 import { useScopedT } from "@/contexts/I18nContext";
+import { applyCreatorRecipe, type CreatorRecipeId } from "@/lib/ai-edition/recipes/creatorRecipes";
 import {
 	applyAgentDocumentIfCurrent,
 	runAgentTurn,
 } from "@/lib/ai-edition/store/agentDocumentApply";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { useChatPromptBus } from "@/lib/ai-edition/store/useChatPromptBus";
+import { collectAutoZoomSuggestionsForDocument } from "@/lib/ai-edition/timeline/apply-auto-zooms";
+import { brandNameFor, isZhNow, pick, useIsZh } from "@/lib/commercial/brandCopy";
+import {
+	FREE_DAILY_AI_LIMIT,
+	isFreeTierRestricted,
+	useCommercialStore,
+} from "@/lib/commercial/license";
 import { nativeBridgeClient } from "@/native/client";
 import type {
 	AgentTurnUsage,
 	AiEditionChatEvent,
 	AiEditionLlmConfig,
+	AiEditionLlmPreset,
+	AiEditionLlmSnapshot,
 	AiEditionToolCallSummary,
 } from "@/native/contracts";
 import {
@@ -68,6 +78,7 @@ function ModelQuickPopover({
 	anchorRect,
 	llmConfig,
 	connectedProviders,
+	presets,
 	onClose,
 	onConfigChange,
 	onOpenFullSettings,
@@ -75,6 +86,7 @@ function ModelQuickPopover({
 	anchorRect: { left: number; bottom: number; maxHeight: number };
 	llmConfig: AiEditionLlmConfig;
 	connectedProviders: string[];
+	presets: AiEditionLlmPreset[];
 	onClose: () => void;
 	onConfigChange: () => void;
 	onOpenFullSettings: () => void;
@@ -97,7 +109,10 @@ function ModelQuickPopover({
 		setModelsLoading(true);
 		setModelsError(null);
 		void nativeBridgeClient.aiEdition
-			.llmListProviderModels(browseProviderId)
+			.llmListProviderModels(
+				browseProviderId,
+				browseProviderId === llmConfig.provider ? llmConfig.presetId : undefined,
+			)
 			.then((result) => {
 				if (cancelled) return;
 				setModels(result.models);
@@ -116,13 +131,30 @@ function ModelQuickPopover({
 		};
 	}, [screen, browseProviderId]);
 
+	const activatePreset = async (presetId: string) => {
+		setBusy(true);
+		try {
+			const result = await nativeBridgeClient.aiEdition.llmActivatePreset(presetId);
+			if (result.success) {
+				onConfigChange();
+				onClose();
+			} else {
+				setModelsError(result.error ?? t("chat.selectModelFailed"));
+			}
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	const selectModel = async (nextModel: string) => {
 		setBusy(true);
 		try {
+			const sameProvider = browseProviderId === llmConfig.provider;
 			const result = await nativeBridgeClient.aiEdition.llmSetConfig({
 				...llmConfig,
 				provider: browseProviderId,
 				model: nextModel,
+				presetId: sameProvider ? llmConfig.presetId : undefined,
 			});
 			if (result.success) {
 				onConfigChange();
@@ -202,6 +234,66 @@ function ModelQuickPopover({
 					</button>
 				</div>
 				<div style={{ overflowY: "auto", padding: 10, minHeight: 0, flex: 1 }}>
+					{presets.length > 0 ? (
+						<div
+							style={{
+								marginBottom: 10,
+								paddingBottom: 8,
+								borderBottom: "1px solid var(--border-soft)",
+							}}
+						>
+							<div
+								style={{
+									fontSize: 11,
+									fontWeight: 600,
+									color: "var(--muted)",
+									marginBottom: 4,
+								}}
+							>
+								配置预设一键切换
+							</div>
+							{presets.map((preset) => {
+								const active = llmConfig.presetId === preset.id;
+								return (
+									<button
+										key={preset.id}
+										type="button"
+										disabled={busy}
+										onClick={() => void activatePreset(preset.id)}
+										style={{
+											display: "flex",
+											alignItems: "center",
+											justifyContent: "space-between",
+											gap: 8,
+											width: "100%",
+											padding: "6px 8px",
+											border: "none",
+											borderRadius: "var(--r-sm)",
+											background: active ? "var(--accent-soft)" : "transparent",
+											color: "var(--fg)",
+											cursor: "pointer",
+											fontSize: 12,
+											marginBottom: 2,
+											textAlign: "left",
+										}}
+									>
+										<span
+											style={{
+												overflow: "hidden",
+												textOverflow: "ellipsis",
+												whiteSpace: "nowrap",
+											}}
+										>
+											{preset.name}
+										</span>
+										<span style={{ color: "var(--muted)", fontSize: 11, flexShrink: 0 }}>
+											{active ? <Check size={12} /> : preset.model}
+										</span>
+									</button>
+								);
+							})}
+						</div>
+					) : null}
 					{screen === "models" ? (
 						<>
 							<div style={{ marginBottom: 8 }}>
@@ -328,6 +420,213 @@ function ModelQuickPopover({
 			</section>
 		</div>,
 		document.body,
+	);
+}
+
+const CREATOR_RECIPE_BUTTONS: ReadonlyArray<{
+	id: CreatorRecipeId;
+	label: { zh: string; en: string };
+	tooltip: { zh: string; en: string };
+}> = [
+	{
+		id: "xiaohongshu-9-16",
+		label: { zh: "📱 小红书/抖音 9:16", en: "📱 Shorts / Reels 9:16" },
+		tooltip: {
+			zh: "一键竖屏 9:16 + 自动裁气口 + 鼠标跟随运镜 + 底部字幕 + 顶部吸睛横幅（0 Token）",
+			en: "Vertical 9:16 + silence trim + cursor-follow zoom + bottom captions + hook banner (0 tokens)",
+		},
+	},
+	{
+		id: "xiaohongshu-3-4",
+		label: { zh: "📐 小红书 3:4 图文", en: "📐 XHS 3:4 Post" },
+		tooltip: {
+			zh: "小红书图文帖适配 3:4 + 自动裁气口 + 鼠标跟随运镜 + 底部字幕（0 Token）",
+			en: "XHS post-fit 3:4 + silence trim + cursor-follow zoom + captions (0 tokens)",
+		},
+	},
+	{
+		id: "douyin-9-16-3d",
+		label: { zh: "🎬 抖音 9:16 + 3D", en: "🎬 TikTok 9:16 + 3D" },
+		tooltip: {
+			zh: "抖音竖屏 9:16 + 3D 透视运镜 + 极光壁纸 + 裁气口 + 顶部横幅（0 Token）",
+			en: "Vertical 9:16 + 3D perspective + aurora wallpaper + silence trim + hook (0 tokens)",
+		},
+	},
+	{
+		id: "bilibili-16-9",
+		label: { zh: "📺 B站/教程 16:9", en: "📺 YouTube / Tutorial 16:9" },
+		tooltip: {
+			zh: "一键横屏 16:9 + 自动裁气口 + 鼠标跟随运镜 + 字幕排版（0 Token）",
+			en: "Landscape 16:9 + silence trim + cursor-follow zoom + captions (0 tokens)",
+		},
+	},
+	{
+		id: "product-launch-3d",
+		label: { zh: "🚀 产品演示 3D 动效", en: "🚀 Product demo 3D" },
+		tooltip: {
+			zh: "一键 3D 透视运镜 + 景深动态壁纸 + 自动裁气口 + 鼠标跟随运镜（0 Token）",
+			en: "3D perspective camera + depth wallpaper + silence trim + cursor-follow zoom (0 tokens)",
+		},
+	},
+];
+
+function CreatorRecipesBar({ disabled }: { disabled?: boolean }) {
+	const [applyingId, setApplyingId] = useState<CreatorRecipeId | null>(null);
+	const isPro = useCommercialStore((s) => s.isPro);
+	const dailyAiUsed = useCommercialStore((s) => s.dailyAiUsed);
+	const setActivateModalOpen = useCommercialStore((s) => s.setActivateModalOpen);
+	const remainingFreeAi = Math.max(0, FREE_DAILY_AI_LIMIT - dailyAiUsed);
+	const isZh = useIsZh();
+	const lang = isZh ? "zh" : "en";
+
+	const handleApplyRecipe = useCallback(
+		async (recipeId: CreatorRecipeId) => {
+			if (applyingId || disabled) return;
+			const zh = isZhNow();
+			const doc = useProjectStore.getState().document;
+			if (!doc || doc.timeline.clips.length === 0) {
+				toast.info(
+					pick(
+						zh,
+						"请先录制或导入一段视频到时间轴",
+						"Record or import a video onto the timeline first",
+					),
+				);
+				return;
+			}
+			setApplyingId(recipeId);
+			try {
+				const getTelemetry =
+					typeof window.electronAPI?.getCursorTelemetry === "function"
+						? async (videoPath: string) => {
+								const res = await window.electronAPI!.getCursorTelemetry(videoPath);
+								return res.samples;
+							}
+						: undefined;
+				const autoZoomSuggestions = getTelemetry
+					? await collectAutoZoomSuggestionsForDocument(doc, getTelemetry)
+					: [];
+				const latestDoc = useProjectStore.getState().document ?? doc;
+				const result = applyCreatorRecipe(latestDoc, recipeId, {
+					autoZoomSuggestions,
+				});
+				const saved = await useProjectStore
+					.getState()
+					.saveDocument(result.document, { history: true });
+				if (saved) {
+					toast.success(
+						pick(
+							zh,
+							`已应用模板：${result.aspectRatio} · 裁气口 ${result.addedSilenceTrims} 处 · 自动运镜 ${result.addedAutoZooms} 处`,
+							`Recipe applied: ${result.aspectRatio} · ${result.addedSilenceTrims} silence trims · ${result.addedAutoZooms} auto zooms`,
+						),
+					);
+				} else {
+					toast.error(pick(zh, "应用模板失败", "Failed to apply recipe"));
+				}
+			} catch (err) {
+				toast.error(pick(zh, "应用模板失败", "Failed to apply recipe"), {
+					description: err instanceof Error ? err.message : String(err),
+				});
+			} finally {
+				setApplyingId(null);
+			}
+		},
+		[applyingId, disabled],
+	);
+
+	return (
+		<div
+			data-testid="creator-recipes-bar"
+			style={{
+				display: "flex",
+				flexDirection: "column",
+				gap: 6,
+				padding: "8px 10px",
+				borderTop: "1px solid var(--border-soft)",
+				background: "var(--surface-warm)",
+			}}
+		>
+			<div
+				style={{
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "space-between",
+					fontSize: 11,
+					fontWeight: 600,
+					color: "var(--muted)",
+				}}
+			>
+				<span>
+					{pick(
+						isZh,
+						"⚡ 一键成片模板 (0 Token 本地引擎)",
+						"⚡ One-click recipes (0-token local engine)",
+					)}
+				</span>
+				<button
+					type="button"
+					onClick={() => setActivateModalOpen(true)}
+					style={{
+						display: "inline-flex",
+						alignItems: "center",
+						gap: 4,
+						padding: "2px 7px",
+						borderRadius: 999,
+						fontSize: 10.5,
+						fontWeight: 600,
+						border: isPro
+							? "1px solid var(--accent-border)"
+							: "1px solid var(--brand-vermilion-border, rgba(229, 72, 46, 0.38))",
+						background: isPro
+							? "var(--accent-soft)"
+							: "var(--brand-vermilion-soft, rgba(229, 72, 46, 0.1))",
+						color: isPro ? "var(--accent)" : "var(--brand-vermilion, #e5482e)",
+						cursor: "pointer",
+					}}
+				>
+					<Crown size={11} />
+					{isPro
+						? pick(isZh, "Pro 无限畅享", "Pro · Unlimited")
+						: pick(
+								isZh,
+								`今日免费 AI ${remainingFreeAi}/${FREE_DAILY_AI_LIMIT} · 激活 Pro`,
+								`Free AI ${remainingFreeAi}/${FREE_DAILY_AI_LIMIT} today · Upgrade`,
+							)}
+				</button>
+			</div>
+			<div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+				{CREATOR_RECIPE_BUTTONS.map((item) => {
+					const isRunning = applyingId === item.id;
+					return (
+						<button
+							key={item.id}
+							type="button"
+							title={item.tooltip[lang]}
+							disabled={Boolean(applyingId) || disabled}
+							onClick={() => void handleApplyRecipe(item.id)}
+							style={{
+								display: "inline-flex",
+								alignItems: "center",
+								gap: 4,
+								padding: "4px 8px",
+								fontSize: 11.5,
+								fontWeight: 500,
+								borderRadius: "var(--r-sm)",
+								border: "1px solid var(--border)",
+								background: "var(--surface)",
+								color: "var(--fg)",
+								cursor: applyingId || disabled ? "not-allowed" : "pointer",
+								opacity: applyingId && !isRunning ? 0.6 : 1,
+							}}
+						>
+							{isRunning ? <Loader2 size={11} className="animate-spin" /> : null}
+							<span>{item.label[lang]}</span>
+						</button>
+					);
+				})}
+			</div>
+		</div>
 	);
 }
 
@@ -495,11 +794,16 @@ export function ChatStripPanel() {
 	const [reasoningBusy, setReasoningBusy] = useState(false);
 	// null until the first llmGetSnapshot() lands: "unknown", not "none".
 	const [connectedProviders, setConnectedProviders] = useState<string[] | null>(null);
+	const [credentialSummary, setCredentialSummary] = useState<
+		AiEditionLlmSnapshot["credentialSummary"] | null
+	>(null);
+	const [presets, setPresets] = useState<AiEditionLlmPreset[]>([]);
 	// unknown ≠ none; see chatAvailability.ts.
 	const canChat = canSendChat(llmConfig, connectedProviders);
 	const sendDisabled = busy || !input.trim() || !canChat;
 	const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
 	const modelButtonRef = useRef<HTMLButtonElement | null>(null);
+	const composerRef = useRef<HTMLTextAreaElement | null>(null);
 	const [modelPopoverRect, setModelPopoverRect] = useState<{
 		left: number;
 		bottom: number;
@@ -511,6 +815,8 @@ export function ChatStripPanel() {
 			const snap = await nativeBridgeClient.aiEdition.llmGetSnapshot();
 			setLlmConfig(snap.config);
 			setConnectedProviders(snap.connectedProviders);
+			setCredentialSummary(snap.credentialSummary ?? null);
+			setPresets(snap.presets ?? []);
 		} catch {
 			// ponytail: silent
 		}
@@ -698,6 +1004,34 @@ export function ChatStripPanel() {
 			toast.error(t("chat.composerDisabledNoProvider"));
 			openProviderSettings();
 			return;
+		}
+		const officialCredential = credentialSummary?.find((c) => c.providerId === "official-cn");
+		const activePreset = llmConfig?.presetId
+			? presets.find((p) => p.id === llmConfig.presetId)
+			: undefined;
+		const trimmedBaseUrl = llmConfig?.baseUrl?.trim() ?? "";
+		const isOfficialHostedEndpoint =
+			trimmedBaseUrl === "" ||
+			trimmedBaseUrl.startsWith("https://zhique.us.ci/api/ai") ||
+			trimmedBaseUrl.startsWith("https://maas.qianwenaiapi.com/");
+		const hasExplicitPersonalKey = activePreset
+			? activePreset.hasApiKey
+			: officialCredential?.credentialKind === "api-key";
+		const isUsingHostedGateway =
+			llmConfig?.provider === "official-cn" && isOfficialHostedEndpoint && !hasExplicitPersonalKey;
+		if (isUsingHostedGateway && isFreeTierRestricted(useCommercialStore.getState().isPro)) {
+			const quota = useCommercialStore.getState().consumeAiTurn();
+			if (!quota.allowed) {
+				toast.warning(
+					pick(
+						isZhNow(),
+						`今日免费 ${FREE_DAILY_AI_LIMIT} 次 AI 自动剪辑额度已用完，请激活「${brandNameFor(true)} Pro」解锁无限次对话`,
+						`You've used today's ${FREE_DAILY_AI_LIMIT} free AI turns. Activate ${brandNameFor(false)} Pro for unlimited editing.`,
+					),
+				);
+				useCommercialStore.getState().setActivateModalOpen(true);
+				return;
+			}
 		}
 		const run = {
 			id: crypto.randomUUID(),
@@ -978,7 +1312,14 @@ export function ChatStripPanel() {
 		};
 	}, [rewindFor]);
 
-	const modelLabel = llmConfig ? llmConfig.model : t("chat.configureModel");
+	const activePreset = llmConfig?.presetId
+		? presets.find((p) => p.id === llmConfig.presetId)
+		: undefined;
+	const modelLabel = llmConfig
+		? activePreset
+			? `${activePreset.name} · ${llmConfig.model}`
+			: llmConfig.model
+		: t("chat.configureModel");
 	const providerSupportsReasoning = Boolean(
 		llmConfig &&
 			PROVIDER_DEFINITIONS.find((d) => d.id === llmConfig.provider)?.supportsReasoningEffort,
@@ -1345,6 +1686,7 @@ export function ChatStripPanel() {
 								}}
 								onKeyDown={(event) => {
 									if (event.key === "Enter") {
+										if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
 										event.preventDefault();
 										if (editingSessionId) void commitEditTitle(editingSessionId);
 									} else if (event.key === "Escape") {
@@ -1452,17 +1794,45 @@ export function ChatStripPanel() {
 				{!canChat && messages.length === 0 ? (
 					<ChatWelcome onOpenProviderSettings={openProviderSettings} />
 				) : messages.length === 0 ? (
-					<p
-						style={{
-							font: "400 12px var(--font-body)",
-							color: "var(--muted)",
-							padding: "24px var(--sp-4)",
-							textAlign: "center",
-							lineHeight: 1.5,
-						}}
-					>
-						{t("chat.emptyState")}
-					</p>
+					<div className={styles.chatEmptyCard}>
+						<div className={styles.chatEmptyLead}>
+							<span style={{ color: "var(--accent)", fontSize: 14 }} aria-hidden>
+								✦
+							</span>
+							<span>{t("chat.emptyState")}</span>
+						</div>
+						<div className={styles.chatStarterGrid}>
+							{(isZhNow()
+								? [
+										"帮我剪掉视频里的口癖、停顿和长时间静音片段",
+										"在关键点击操作处自动添加平滑放大特写与聚焦",
+										"生成视频字幕并优化中英断句，自动匹配时间轴",
+										"把画面适配成小红书 9:16 竖屏比例，并保留高清清晰度",
+									]
+								: [
+										"Remove filler words, pauses, and long silences",
+										"Add smooth zoom-in focus around key clicks",
+										"Transcribe and refine caption line breaks cleanly",
+										"Adapt layout for 9:16 vertical short video",
+									]
+							).map((promptText) => (
+								<button
+									key={promptText}
+									type="button"
+									className={styles.chatStarterBtn}
+									onClick={() => {
+										setInput(promptText);
+										composerRef.current?.focus();
+									}}
+								>
+									<span style={{ color: "var(--accent)", flexShrink: 0 }} aria-hidden>
+										→
+									</span>
+									<span>{promptText}</span>
+								</button>
+							))}
+						</div>
+					</div>
 				) : (
 					<>
 						{messages.map((m, i) => (
@@ -1651,8 +2021,11 @@ export function ChatStripPanel() {
 				)}
 			</div>
 
+			<CreatorRecipesBar disabled={busy} />
+
 			<div className={styles.chatInput}>
 				<textarea
+					ref={composerRef}
 					placeholder={
 						canChat ? t("chat.composerPlaceholder") : t("chat.composerDisabledNoProvider")
 					}
@@ -1661,6 +2034,7 @@ export function ChatStripPanel() {
 					onChange={(e) => setInput(e.target.value)}
 					onKeyDown={(e) => {
 						if (e.key === "Enter" && !e.shiftKey) {
+							if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
 							e.preventDefault();
 							void send();
 						}
@@ -1767,6 +2141,7 @@ export function ChatStripPanel() {
 							anchorRect={modelPopoverRect}
 							llmConfig={llmConfig}
 							connectedProviders={connectedProviders ?? []}
+							presets={presets}
 							onClose={() => setModelPopoverOpen(false)}
 							onConfigChange={() => void refreshLlm()}
 							onOpenFullSettings={openProviderSettings}

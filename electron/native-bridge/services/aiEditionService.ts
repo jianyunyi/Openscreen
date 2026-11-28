@@ -13,11 +13,13 @@ import type {
 	AiEditionDocumentResult,
 	AiEditionLlmConfig,
 	AiEditionLlmDisconnectResult,
+	AiEditionLlmPresetResult,
 	AiEditionLlmSnapshot,
 	AiEditionMcpStatus,
 	AiEditionProjectRecordingsResult,
 	AiEditionProjectSummary,
 	AiEditionRecordingsDisposal,
+	AiEditionSaveLlmPresetInput,
 } from "../../../src/native/contracts";
 import {
 	type CaptionTranslateSegment,
@@ -25,7 +27,12 @@ import {
 } from "../../ai-edition/caption-translate";
 import type { ChatEventSink } from "../../ai-edition/chat-service";
 import type { DocumentService } from "../../ai-edition/document-service";
-import type { LlmConfigStore, LlmCredential } from "../../ai-edition/llm-config-store";
+import { isHostedOfficialCnBaseUrl } from "../../ai-edition/hosted-auth";
+import {
+	type LlmConfigStore,
+	type LlmCredential,
+	resolveCredentialOrHosted,
+} from "../../ai-edition/llm-config-store";
 import {
 	listAnthropicModels,
 	listGoogleModels,
@@ -267,18 +274,25 @@ export class AiEditionService {
 	}
 
 	async llmGetSnapshot(): Promise<AiEditionLlmSnapshot> {
-		const config = this.llmConfig.getConfig();
+		const store = this.llmConfig;
+		const config = store.getConfig();
+		const presets = typeof store.getPresets === "function" ? store.getPresets() : undefined;
 		const credentialSummary: AiEditionLlmSnapshot["credentialSummary"] = [];
 		const connectedProviders: string[] = [];
 		for (const def of PROVIDER_DEFINITIONS) {
-			const resolved = this.llmConfig.getCredential(def.id, def.envKeys);
-			const connected = Boolean(resolved);
+			const resolved = store.getCredential(def.id, def.envKeys);
+			const presetHasKey = Boolean(presets?.some((p) => p.provider === def.id && p.hasApiKey));
+			const hostedAvailable =
+				!resolved &&
+				def.id === "official-cn" &&
+				isHostedOfficialCnBaseUrl(config?.provider === def.id ? config.baseUrl : undefined);
+			const connected = Boolean(resolved || presetHasKey || hostedAvailable);
 			if (connected) connectedProviders.push(def.id);
 			credentialSummary.push({
 				providerId: def.id,
 				connected,
 				authKind: def.authKind,
-				credentialKind: resolved ? resolved.entry.kind : null,
+				credentialKind: resolved ? resolved.entry.kind : presetHasKey ? "api-key" : null,
 			});
 		}
 		return {
@@ -290,6 +304,7 @@ export class AiEditionService {
 				authKind: d.authKind,
 			})),
 			credentialSummary,
+			...(presets !== undefined ? { presets } : {}),
 		};
 	}
 
@@ -333,14 +348,29 @@ export class AiEditionService {
 		return { success: true, snapshot: await this.llmGetSnapshot() };
 	}
 
-	async llmListProviderModels(providerId: string): Promise<{ models: string[]; error?: string }> {
+	async llmListProviderModels(
+		providerId: string,
+		presetId?: string,
+	): Promise<{ models: string[]; error?: string }> {
 		try {
 			const def = PROVIDER_DEFINITIONS.find((d) => d.id === providerId);
 			if (!def) return { models: [], error: `Unknown provider ${providerId}` };
-			const cred = this.llmConfig.getCredential(providerId, def.envKeys);
+			const activeConfig = this.llmConfig.getConfig();
+			const preset =
+				presetId && typeof this.llmConfig.getPresets === "function"
+					? this.llmConfig.getPresets().find((p) => p.id === presetId)
+					: undefined;
+			const lookupConfig = preset
+				? {
+						provider: preset.provider,
+						model: preset.model,
+						baseUrl: preset.baseUrl,
+						presetId: preset.id,
+					}
+				: activeConfig;
+			const cred = resolveCredentialOrHosted(this.llmConfig, def, lookupConfig);
 			if (!cred) return { models: [], error: "Not connected" };
-			const config = this.llmConfig.getConfig();
-			const baseUrl = (config?.provider === providerId ? config.baseUrl : undefined) ?? def.baseUrl;
+			const baseUrl = cred.baseUrl ?? def.baseUrl;
 
 			if (providerId === "anthropic") {
 				return { models: await listAnthropicModels(cred.value) };
@@ -357,13 +387,61 @@ export class AiEditionService {
 			if (providerId === "minimax" || providerId === "minimax-token-plan") {
 				return { models: await probeMiniMaxModels(cred.value, baseUrl) };
 			}
-			if (providerId === "openai" || providerId === "openai-compatible") {
+			if (
+				providerId === "openai" ||
+				providerId === "openai-compatible" ||
+				providerId === "official-cn"
+			) {
 				if (!baseUrl) return { models: [], error: "Missing base URL" };
 				return { models: await listOpenAiCompatibleModels(baseUrl, cred.value) };
 			}
 			return { models: [], error: `Provider ${providerId} does not expose a dynamic model list` };
 		} catch (error) {
 			return { models: [], error: error instanceof Error ? error.message : String(error) };
+		}
+	}
+
+	async llmSavePreset(input: AiEditionSaveLlmPresetInput): Promise<AiEditionLlmPresetResult> {
+		try {
+			const preset = await this.llmConfig.savePreset(input);
+			return { success: true, preset, snapshot: await this.llmGetSnapshot() };
+		} catch (error) {
+			return {
+				success: false,
+				error: error instanceof Error ? error.message : String(error),
+			};
+		}
+	}
+
+	async llmActivatePreset(presetId: string): Promise<AiEditionLlmPresetResult> {
+		try {
+			const config = await this.llmConfig.activatePreset(presetId);
+			if (!config) {
+				return { success: false, error: `Preset not found: ${presetId}` };
+			}
+			const snapshot = await this.llmGetSnapshot();
+			return {
+				success: true,
+				preset: snapshot.presets?.find((p) => p.id === presetId),
+				snapshot,
+			};
+		} catch (error) {
+			return {
+				success: false,
+				error: error instanceof Error ? error.message : String(error),
+			};
+		}
+	}
+
+	async llmDeletePreset(presetId: string): Promise<AiEditionLlmPresetResult> {
+		try {
+			await this.llmConfig.deletePreset(presetId);
+			return { success: true, snapshot: await this.llmGetSnapshot() };
+		} catch (error) {
+			return {
+				success: false,
+				error: error instanceof Error ? error.message : String(error),
+			};
 		}
 	}
 
@@ -492,7 +570,7 @@ export class AiEditionService {
 			};
 		}
 		const def = PROVIDER_DEFINITIONS.find((d) => d.id === config.provider);
-		const credential = def ? this.llmConfig.getCredential(def.id, def.envKeys) : null;
+		const credential = def ? resolveCredentialOrHosted(this.llmConfig, def, config) : null;
 		const result = await translateCaptionSegments({
 			segments: input.segments,
 			targetLanguage: input.targetLanguage,
@@ -500,7 +578,7 @@ export class AiEditionService {
 			provider: config.provider,
 			model: config.model,
 			apiKey: credential?.value ?? "",
-			baseUrl: config.baseUrl,
+			baseUrl: credential?.baseUrl ?? config.baseUrl,
 			reasoningEffort: config.reasoningEffort,
 		});
 		return { ...result, model: config.model };

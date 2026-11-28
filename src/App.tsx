@@ -116,6 +116,7 @@ export default function App() {
 					</Suspense>
 				);
 			case "editor":
+			default:
 				return (
 					<ShortcutsProvider>
 						<EditorDialogsProvider>
@@ -154,14 +155,6 @@ export default function App() {
 							</Suspense>
 						</EditorDialogsProvider>
 					</ShortcutsProvider>
-				);
-			default:
-				return (
-					<div>
-						<div className="w-full h-full bg-background text-foreground">
-							<h1>Openscreen</h1>
-						</div>
-					</div>
 				);
 		}
 	})();

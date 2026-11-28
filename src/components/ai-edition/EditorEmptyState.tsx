@@ -10,11 +10,24 @@
 // deprecated editor and its own `EditorEmptyState` were deleted in 1320121d,
 // so this is the single render path for the feature.
 
-import { AlertCircle, Circle, Film, FolderOpen, Upload, X } from "lucide-react";
+import {
+	AlertCircle,
+	ArrowRight,
+	Circle,
+	Clapperboard,
+	Film,
+	FolderOpen,
+	Layers,
+	Sparkles,
+	Upload,
+	Wand2,
+	X,
+} from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useScopedT } from "@/contexts/I18nContext";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
+import { pick, useIsZh } from "@/lib/commercial/brandCopy";
 import { importProjectFile } from "./importProjectFile";
 import styles from "./NewEditorShell.module.css";
 
@@ -37,6 +50,7 @@ export function EditorEmptyState({
 }: EditorEmptyStateProps) {
 	const t = useScopedT("editor");
 	const tc = useScopedT("common");
+	const isZh = useIsZh();
 	const [isDraggingOver, setIsDraggingOver] = useState(false);
 	const [dropError, setDropError] = useState<DropError>(null);
 	const lastDropErrorRef = useRef<Exclude<DropError, null>>("unsupported-format");
@@ -193,7 +207,18 @@ export function EditorEmptyState({
 			</Dialog>
 
 			<div className={styles.previewEmptyInner}>
-				<img src="./openscreen.png" alt="" aria-hidden="true" className={styles.previewEmptyLogo} />
+				<div className={styles.previewEmptyBrandBar}>
+					<img
+						src="./openscreen.png"
+						alt=""
+						aria-hidden="true"
+						className={styles.previewEmptyLogo}
+					/>
+					<span className={styles.previewEmptyEyebrow}>
+						<Sparkles size={12} aria-hidden />
+						{pick(isZh, "纸雀 · 折纸寻景工作室", "ZHIQUE STUDIO · ORIGAMI FRAME")}
+					</span>
+				</div>
 				<div className={styles.previewEmptyHeading}>
 					<h2 className={styles.previewEmptyTitle}>
 						{hasProject ? t("emptyState.titleHasAsset") : t("emptyState.title")}
@@ -206,7 +231,8 @@ export function EditorEmptyState({
 					{recordLeads ? (
 						<button type="button" onClick={onRecord} className={styles.previewEmptyPrimaryButton}>
 							<Circle className={styles.previewEmptyButtonIcon} fill="currentColor" />
-							{t("emptyState.recordButton")}
+							<span>{t("emptyState.recordButton")}</span>
+							<ArrowRight size={15} className={styles.previewEmptyButtonArrow} aria-hidden />
 						</button>
 					) : null}
 					<button
@@ -217,7 +243,10 @@ export function EditorEmptyState({
 						}
 					>
 						<Film className={styles.previewEmptyButtonIcon} />
-						{hasProject ? t("emptyState.importVideoButton") : t("emptyState.newProjectButton")}
+						<span>
+							{hasProject ? t("emptyState.importVideoButton") : t("emptyState.newProjectButton")}
+						</span>
+						<ArrowRight size={15} className={styles.previewEmptyButtonArrow} aria-hidden />
 					</button>
 					{showLoadProjectButton && !hasProject ? (
 						// A link once recording leads: the third way in, and the rarest on a first run.
@@ -229,15 +258,78 @@ export function EditorEmptyState({
 							}
 						>
 							<FolderOpen className={styles.previewEmptyButtonIcon} />
-							{t("emptyState.loadProjectButton")}
+							<span>{t("emptyState.loadProjectButton")}</span>
 						</button>
 					) : null}
 				</div>
-				<p className={styles.previewEmptyHint}>{t("emptyState.supportedFormats")}</p>
-				<p className={styles.previewEmptyDragHint}>
-					<Upload className={styles.previewEmptyDragHintIcon} />
-					{t("emptyState.dragDropHint")}
-				</p>
+				<div className={styles.previewEmptyMetaBar}>
+					<p className={styles.previewEmptyHint}>{t("emptyState.supportedFormats")}</p>
+					<p className={styles.previewEmptyDragHint}>
+						<Upload className={styles.previewEmptyDragHintIcon} />
+						{t("emptyState.dragDropHint")}
+					</p>
+				</div>
+				<section
+					className={styles.previewEmptyShowcase}
+					aria-label={pick(isZh, "工作室核心能力", "Studio capabilities")}
+				>
+					<div className={styles.previewEmptyShowcaseHead}>
+						<span className={styles.previewEmptyShowcaseTag}>
+							{pick(isZh, "工作流概览", "WORKFLOW SUITE")}
+						</span>
+						<span className={styles.previewEmptyShowcaseVer}>Desktop 2.2</span>
+					</div>
+					<div className={styles.previewEmptyBento}>
+						<article className={styles.previewEmptyBentoCard}>
+							<div className={styles.previewEmptyBentoTop}>
+								<span className={styles.previewEmptyBentoIcon}>
+									<Wand2 size={15} aria-hidden />
+								</span>
+								<span className={styles.previewEmptyBentoNum}>01</span>
+							</div>
+							<h3>{pick(isZh, "AI 导演智能剪辑", "AI Director Editing")}</h3>
+							<p>
+								{pick(
+									isZh,
+									"自动识别口误停顿、生成高精度双语字幕，并一键完成语义精简与高光缩放。",
+									"Trim silences, generate captions, and apply keyframe focus zooms via natural prompts.",
+								)}
+							</p>
+						</article>
+						<article className={styles.previewEmptyBentoCard}>
+							<div className={styles.previewEmptyBentoTop}>
+								<span className={styles.previewEmptyBentoIcon}>
+									<Clapperboard size={15} aria-hidden />
+								</span>
+								<span className={styles.previewEmptyBentoNum}>02</span>
+							</div>
+							<h3>{pick(isZh, "折纸寻景画框", "Studio Framing & Motion")}</h3>
+							<p>
+								{pick(
+									isZh,
+									"电影级背景质感、鼠标焦点丝滑跟随、动态圆角阴影与 3D 透视景深。",
+									"Auto cursor zoom-follow, studio backdrops, rounded bezels, and smooth 3D perspective.",
+								)}
+							</p>
+						</article>
+						<article className={styles.previewEmptyBentoCard}>
+							<div className={styles.previewEmptyBentoTop}>
+								<span className={styles.previewEmptyBentoIcon}>
+									<Layers size={15} aria-hidden />
+								</span>
+								<span className={styles.previewEmptyBentoNum}>03</span>
+							</div>
+							<h3>{pick(isZh, "多轨采集与精编", "Multi-Track Capture & Deck")}</h3>
+							<p>
+								{pick(
+									isZh,
+									"屏幕画面、摄像头画中画、系统音频与独立旁白轨道同步录制与无损导出。",
+									"Capture screen, webcam PiP, system audio, and independent voiceover layers together.",
+								)}
+							</p>
+						</article>
+					</div>
+				</section>
 			</div>
 		</div>
 	);
