@@ -156,19 +156,19 @@ async function exportFromLoadedVideo(
 		// imported into the project, so waiting for it to be enabled doubles as the
 		// "editor finished loading" gate. `exact` keeps it off the dialog's own
 		// "Export MP4" / "Export GIF" button.
-		const openExport = editorWindow.getByRole("button", { name: "Export", exact: true });
+		const openExport = editorWindow.getByRole("button", { name: /^(Export|导出)$/, exact: true });
 		await expect(openExport).toBeEnabled({ timeout: 30_000 });
 		await openExport.click();
 
 		const dialog = editorWindow.getByRole("dialog");
-		await expect(dialog.getByRole("heading", { name: "Export" })).toBeVisible();
+		await expect(dialog.getByRole("heading", { name: /^(Export|导出)$/ })).toBeVisible();
 
 		await dialog
 			.getByRole("button", { name: format === "gif" ? "GIF" : "MP4", exact: true })
 			.click();
 
 		const startExport = dialog.getByRole("button", {
-			name: format === "gif" ? "Export GIF" : "Export MP4",
+			name: format === "gif" ? /^(Export GIF|导出 GIF)$/ : /^(Export MP4|导出 MP4)$/,
 			exact: true,
 		});
 		await expect(startExport).toBeEnabled();
@@ -178,21 +178,23 @@ async function exportFromLoadedVideo(
 			const previousOutput = fs.readFileSync(outputPath);
 			// Progress proves the actual native encoder has produced frames.
 			await expect(dialog.getByText(/^[1-9]\d?%$/)).toBeVisible({ timeout: 30_000 });
-			await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeEnabled();
-			await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+			await expect(
+				dialog.getByRole("button", { name: /^(Cancel|取消)$/, exact: true }),
+			).toBeEnabled();
+			await dialog.getByRole("button", { name: /^(Cancel|取消)$/, exact: true }).click();
 			await expect(startExport).toBeEnabled({ timeout: 15_000 });
 			await expect(dialog).toBeVisible();
 			expect(fs.readFileSync(outputPath)).toEqual(previousOutput);
 			expect(
 				fs.readdirSync(appTmpDir).filter((name) => name.startsWith(".openscreen-gif-")),
 			).toEqual([]);
-			await expect(dialog.getByText("Saved to")).not.toBeVisible();
+			await expect(dialog.getByText(/Saved to|已保存至/)).not.toBeVisible();
 			await startExport.click();
 		}
 
 		// The dialog swaps the placeholder for a progress block while the native
 		// exporter runs and finally reports the path it wrote to.
-		await expect(dialog.getByText("Saved to")).toBeVisible({ timeout: 85_000 });
+		await expect(dialog.getByText(/Saved to|已保存至/)).toBeVisible({ timeout: 85_000 });
 		await expect(dialog.getByText(outputPath)).toBeVisible();
 
 		expect(fs.existsSync(outputPath), `${format.toUpperCase()} not found at ${outputPath}`).toBe(

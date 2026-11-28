@@ -97,7 +97,7 @@ describe("hosted-auth & hosted gateway fallback", () => {
 			vi.stubEnv("DEEPSEEK_API_KEY", "sk-personal-byok-key");
 			const byokRes = resolveCredentialOrHosted(store, officialDef, {
 				provider: "official-cn",
-				model: "deepseek-chat",
+				presetId: "deepseek-chat",
 				baseUrl: "https://api.deepseek.com/v1",
 			});
 			expect(byokRes).toEqual({

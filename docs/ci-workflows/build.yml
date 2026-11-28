@@ -1,0 +1,46 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      require_signed:
+        description: "Fail build if Windows Authenticode signature is missing"
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  build-windows:
+    name: Windows Installer (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - name: Build Windows Installer
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: npm run build:win
+      - name: Verify Release Readiness
+        run: |
+          if [ "${{ inputs.require_signed }}" = "true" ] || [ -n "${{ secrets.WIN_CSC_LINK }}" ]; then
+            node scripts/verify-release-readiness.mjs --require-signed
+          else
+            node scripts/verify-release-readiness.mjs
+          fi
+        shell: bash
+      - name: Stage Auto-Update Feed
+        run: npm run release:stage-feed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zhique-windows-x64-feed
+          path: release/*/feed/**
+          retention-days: 30

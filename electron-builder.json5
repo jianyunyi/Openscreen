@@ -413,6 +413,10 @@
     ],
     "icon": "icons/icons/win/icon.ico",
     "artifactName": "${productName}.Setup.${version}-${arch}.${ext}",
+    "signtoolOptions": {
+      "signingHashAlgorithms": ["sha256"],
+      "rfc3161TimeStampServer": "http://timestamp.digicert.com"
+    },
     "extraResources": [
       {
         "from": "electron/native/bin",
