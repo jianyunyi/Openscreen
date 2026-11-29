@@ -97,6 +97,7 @@
 		"prepare": "husky",
 		"release:verify": "node scripts/verify-release-readiness.mjs",
 		"release:stage-feed": "node scripts/stage-release-feed.mjs",
+		"release:upload:r2": "node scripts/worker-chunked-upload.mjs",
 		"fetch:ffmpeg": "node scripts/fetch-ffmpeg.mjs",
 		"fetch:ffmpeg:mac": "node scripts/fetch-ffmpeg-macos.mjs",
 		"fetch:ffmpeg:sdk": "node scripts/fetch-ffmpeg.mjs --sdk-only",
