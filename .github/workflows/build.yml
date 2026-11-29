@@ -44,7 +44,8 @@ jobs:
             Write-Host "No WIN_CSC_LINK configured; skipping self-signed trust check."
             exit 0
           }
-          $pfxBytes = [System.Convert]::FromBase64String($env:CSC_LINK)
+          $cleanB64 = ($env:CSC_LINK -replace '\s+', '')
+          $pfxBytes = [System.Convert]::FromBase64String($cleanB64)
           $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
             $pfxBytes,
             $env:CSC_KEY_PASSWORD,
