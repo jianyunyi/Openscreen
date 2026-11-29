@@ -41,8 +41,13 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo check --manifest-path crates/Cargo.toml -p openscreen-compositor -p compositor-view-napi --all-targets
+      - run: node scripts/fetch-ffmpeg.mjs --sdk-only
+      - working-directory: crates
+        run: cargo check -p openscreen-compositor -p compositor-view-napi --all-targets
 
   rust-macos-compositor-check:
     name: Rust Compositor (macos-latest)
@@ -50,7 +55,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo check --manifest-path crates/Cargo.toml -p openscreen-compositor -p compositor-view-napi --all-targets
+      - run: brew install ffmpeg
+      - working-directory: crates
+        run: MAC_FFMPEG_DIR="$(brew --prefix ffmpeg)" cargo check -p openscreen-compositor -p compositor-view-napi --all-targets
 
   rust-macos-intel-compositor-check:
     name: Rust Compositor (macos-15-intel)
@@ -58,4 +65,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo check --manifest-path crates/Cargo.toml -p openscreen-compositor -p compositor-view-napi --all-targets
+      - run: brew install ffmpeg
+      - working-directory: crates
+        run: MAC_FFMPEG_DIR="$(brew --prefix ffmpeg)" cargo check -p openscreen-compositor -p compositor-view-napi --all-targets
