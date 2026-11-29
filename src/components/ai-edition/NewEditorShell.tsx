@@ -2596,28 +2596,66 @@ export function NewEditorShell() {
 									tl.selectRegion(isZoom ? "zoom" : "annotation", id);
 								}
 							}}
-							onMoveVideo={
-								hasAsset
-									? undefined
-									: (id, nextStartSec) => {
-											setDemoVideoClips((prev) =>
-												prev.map((c) => (c.id === id ? { ...c, startSec: nextStartSec } : c)),
-											);
+							onMoveVideo={(id, nextStartSec) => {
+								if (hasAsset) {
+									const currentIndex = tl.clips.findIndex((c) => c.id === id);
+									if (currentIndex < 0 || tl.clips.length <= 1) return;
+									let targetIndex = tl.clips.length - 1;
+									for (let i = 0; i < tl.clips.length; i += 1) {
+										const c = tl.clips[i];
+										const mid = (c.timelineStartSec + c.timelineEndSec) / 2;
+										if (nextStartSec < mid) {
+											targetIndex = i;
+											break;
 										}
-							}
-							onTrimVideo={
-								hasAsset
-									? undefined
-									: (id, nextStartSec, nextDurationSec) => {
-											setDemoVideoClips((prev) =>
-												prev.map((c) =>
-													c.id === id
-														? { ...c, startSec: nextStartSec, durationSec: nextDurationSec }
-														: c,
-												),
-											);
-										}
-							}
+									}
+									if (targetIndex !== currentIndex) {
+										void tl.moveClip(id, targetIndex);
+									}
+									return;
+								}
+								setDemoVideoClips((prev) =>
+									prev.map((c) => (c.id === id ? { ...c, startSec: nextStartSec } : c)),
+								);
+							}}
+							onTrimVideo={(id, nextStartSec, nextDurationSec) => {
+								if (hasAsset) {
+									const clip = tl.clips.find((c) => c.id === id);
+									if (!clip) return;
+									const asset = document?.assets.find((a) => a.id === clip.assetId);
+									const deltaStart = nextStartSec - clip.timelineStartSec;
+									const nextSourceStart = Math.max(
+										0,
+										Number((clip.sourceStartSec + deltaStart).toFixed(2)),
+									);
+									const maxEnd = asset?.durationSec ?? Number.POSITIVE_INFINITY;
+									const nextSourceEnd = Math.min(
+										maxEnd,
+										Math.max(
+											nextSourceStart + 0.25,
+											Number((nextSourceStart + nextDurationSec).toFixed(2)),
+										),
+									);
+									const prevSourceEnd =
+										clip.sourceEndSec ??
+										clip.sourceStartSec + (clip.timelineEndSec - clip.timelineStartSec);
+									if (
+										Math.abs(nextSourceStart - clip.sourceStartSec) < 0.05 &&
+										Math.abs(nextSourceEnd - prevSourceEnd) < 0.05
+									) {
+										return;
+									}
+									void tl.applyClipEdit(id, nextSourceStart, nextSourceEnd);
+									return;
+								}
+								setDemoVideoClips((prev) =>
+									prev.map((c) =>
+										c.id === id
+											? { ...c, startSec: nextStartSec, durationSec: nextDurationSec }
+											: c,
+									),
+								);
+							}}
 							onMoveAudio={(id, nextStartSec) => {
 								if (hasAsset) {
 									const target = mappedRealAudioClips.find((a) => a.id === id);
