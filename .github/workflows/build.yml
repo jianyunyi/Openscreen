@@ -34,6 +34,31 @@ jobs:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm run build:win
+      - name: Trust self-signed test certificate on runner (if applicable)
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CSC_LINK)) {
+            Write-Host "No WIN_CSC_LINK configured; skipping self-signed trust check."
+            exit 0
+          }
+          $pfxBytes = [System.Convert]::FromBase64String($env:CSC_LINK)
+          $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+            $pfxBytes,
+            $env:CSC_KEY_PASSWORD,
+            [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable
+          )
+          if ($cert.Issuer -eq $cert.Subject) {
+            Write-Host "Self-signed test cert detected ($($cert.Thumbprint)); importing public cert to CurrentUser\Root for runner verification."
+            $pubBytes = $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert)
+            $pubCert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($pubBytes)
+            $store = [System.Security.Cryptography.X509Certificates.X509Store]::new("Root", "CurrentUser")
+            $store.Open("ReadWrite")
+            $store.Add($pubCert)
+            $store.Close()
+          }
       - name: Verify Release Readiness
         shell: bash
         run: |
@@ -101,3 +126,32 @@ jobs:
             fi
             gh release create "$TAG" release-feed/* $PRERELEASE_FLAG "${NOTES_ARGS[@]}" --title "$TAG"
           fi
+      - name: Sync release feed to Cloudflare R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: c20d1ce31a819c9b434e85d78938dd2b
+        shell: bash
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "CLOUDFLARE_API_TOKEN not set; skipping R2 sync."
+            exit 0
+          fi
+          for f in release-feed/*.exe; do
+            [ -e "$f" ] || continue
+            name=$(basename "$f")
+            echo "Uploading $name to R2 via chunked worker..."
+            node scripts/worker-chunked-upload.mjs "$f" "$name"
+          done
+          for f in release-feed/latest.yml release-feed/*.blockmap; do
+            [ -e "$f" ] || continue
+            name=$(basename "$f")
+            enc_name=$(node -e "console.log(encodeURIComponent(process.argv[1]))" "$name")
+            ct="application/octet-stream"
+            if [[ "$name" == *.yml ]]; then ct="text/yaml; charset=utf-8"; fi
+            echo "Uploading $name to R2 bucket root..."
+            curl -fsSL -X PUT \
+              "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/r2/buckets/zhique-releases/objects/$enc_name" \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: $ct" \
+              --data-binary "@$f" >/dev/null
+          done
