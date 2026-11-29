@@ -52,13 +52,13 @@ jobs:
             [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable
           )
           if ($cert.Issuer -eq $cert.Subject) {
-            Write-Host "Self-signed test cert detected ($($cert.Thumbprint)); importing public cert to CurrentUser\Root for runner verification."
+            Write-Host "Self-signed test cert detected ($($cert.Thumbprint)); importing public cert to LocalMachine\Root via certutil."
             $pubBytes = $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert)
-            $pubCert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($pubBytes)
-            $store = [System.Security.Cryptography.X509Certificates.X509Store]::new("Root", "CurrentUser")
-            $store.Open("ReadWrite")
-            $store.Add($pubCert)
-            $store.Close()
+            $cerPath = Join-Path $env:RUNNER_TEMP "zhique-selfsigned-pub.cer"
+            [System.IO.File]::WriteAllBytes($cerPath, $pubBytes)
+            certutil.exe -f -addstore Root $cerPath
+            if ($LASTEXITCODE -ne 0) { throw "certutil failed with exit code $LASTEXITCODE" }
+            Remove-Item $cerPath -Force -ErrorAction SilentlyContinue
           }
       - name: Verify Release Readiness
         shell: bash
