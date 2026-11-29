@@ -255,7 +255,9 @@ async function download(spec) {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "openscreen-ort-"));
 	console.log(`Downloading ${asset}\n  from v${VERSION}`);
 	const res = await fetch(`${baseUrlFor(spec)}/${asset}`);
-	if (!res.ok) throw new Error(`Download failed: ${res.status} ${res.statusText}`);
+	if (!res.ok) {
+		throw new Error(`Download failed: ${res.status} ${res.statusText}`);
+	}
 	const bytes = Buffer.from(await res.arrayBuffer());
 
 	// Before opening it: is this the exact artifact we pinned?
@@ -368,7 +370,43 @@ async function main() {
 		);
 	}
 
-	const tmp = await download(spec);
+	let tmp;
+	try {
+		tmp = await download(spec);
+	} catch (upstreamErr) {
+		if (tag === "win32-x64") {
+			const mirrorUrl = `https://zhique.us.ci/models/onnxruntime-win-x64-${VERSION}.dll`;
+			const expectedDllSha256 = "79df49bcbefb604c019785925daef859c0348280616364e28103d73d4152f6d7";
+			console.warn(`Upstream fetch failed (${upstreamErr.message}); falling back to ${mirrorUrl}`);
+			const mirrorRes = await fetch(mirrorUrl);
+			if (!mirrorRes.ok) {
+				throw new Error(`Mirror download failed: ${mirrorRes.status} ${mirrorRes.statusText}`);
+			}
+			const dllBytes = Buffer.from(await mirrorRes.arrayBuffer());
+			const gotDllSha = crypto.createHash("sha256").update(dllBytes).digest("hex");
+			if (gotDllSha !== expectedDllSha256) {
+				throw new Error(
+					`Mirror DLL SHA-256 mismatch: expected ${expectedDllSha256}, got ${gotDllSha}`,
+				);
+			}
+			const magic = MAGIC[targetPlatform];
+			if (
+				!magic.bytes.every((b, i) => dllBytes[i] === b) ||
+				!dllBytes.includes(Buffer.from(`\0${VERSION}\0`, "latin1"))
+			) {
+				throw new Error("Mirror DLL failed PE magic or version string verification");
+			}
+			fs.mkdirSync(binDir, { recursive: true });
+			fs.writeFileSync(dest, dllBytes);
+			writeStamp(dest, stamp, spec);
+			console.log(
+				`  MIRROR MIT ONNX Runtime ${VERSION}, ${magic.name}, ${(dllBytes.length / 1048576).toFixed(1)} MB`,
+			);
+			console.log(`\nVendored (mirror) -> ${dest}`);
+			return;
+		}
+		throw upstreamErr;
+	}
 	try {
 		const lib = find(tmp, spec.member);
 		if (!lib) throw new Error(`${spec.member} not found inside ${assetName(spec)}`);
