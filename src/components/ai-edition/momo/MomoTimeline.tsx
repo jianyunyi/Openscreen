@@ -1,7 +1,10 @@
 import {
+	Crosshair,
+	Layers,
 	Maximize2,
 	Minimize2,
 	MoreHorizontal,
+	PanelRight,
 	Pause,
 	Play,
 	Plus,
@@ -11,13 +14,17 @@ import {
 	Scissors,
 	SkipBack,
 	SkipForward,
+	SlidersHorizontal,
+	Sparkles,
 	Trash2,
+	Type,
 	Undo2,
 	Video,
 	Volume2,
 } from "lucide-react";
 import { motion } from "motion/react";
-import React, { useCallback, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { InspectorFacetShortcut } from "./MomoTopBar";
 import { ResilientImage } from "./ResilientImage";
 import type { MomoAudioClip, MomoOverlayClip, MomoVideoClip } from "./types";
 
@@ -58,6 +65,11 @@ interface MomoTimelineProps {
 	compactZoom: boolean;
 	onToggleCompactZoom: () => void;
 	onNotify: (msg: string) => void;
+	inspectorOpen?: boolean;
+	onToggleInspector?: () => void;
+	onOpenInspectorFacet?: (facet: InspectorFacetShortcut) => void;
+	onAddZoomRegion?: () => void;
+	onAddTextOverlay?: () => void;
 }
 
 const MAJOR_MARKS = Array.from({ length: 17 }, (_, i) => i * 5);
@@ -136,9 +148,51 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 		compactZoom,
 		onToggleCompactZoom,
 		onNotify,
+		inspectorOpen = false,
+		onToggleInspector,
+		onOpenInspectorFacet,
+		onAddZoomRegion,
+		onAddTextOverlay,
 	}) => {
 		const laneRef = useRef<HTMLDivElement>(null);
+		const menuRef = useRef<HTMLDivElement>(null);
 		const draggingRef = useRef(false);
+		const [contextMenu, setContextMenu] = useState<{
+			x: number;
+			y: number;
+			target: "video" | "audio" | "overlay" | "lane";
+		} | null>(null);
+
+		useEffect(() => {
+			if (!contextMenu) return;
+			const closeOnOutside = (ev: MouseEvent) => {
+				if (menuRef.current && menuRef.current.contains(ev.target as Node)) return;
+				setContextMenu(null);
+			};
+			const closeOnKey = (ev: KeyboardEvent) => {
+				if (ev.key === "Escape") setContextMenu(null);
+			};
+			const closeOnScroll = () => setContextMenu(null);
+			window.addEventListener("mousedown", closeOnOutside);
+			window.addEventListener("keydown", closeOnKey);
+			window.addEventListener("scroll", closeOnScroll, true);
+			return () => {
+				window.removeEventListener("mousedown", closeOnOutside);
+				window.removeEventListener("keydown", closeOnKey);
+				window.removeEventListener("scroll", closeOnScroll, true);
+			};
+		}, [contextMenu]);
+
+		const openContextMenu = useCallback(
+			(e: React.MouseEvent, target: "video" | "audio" | "overlay" | "lane") => {
+				e.preventDefault();
+				e.stopPropagation();
+				const x = Math.max(8, Math.min(e.clientX, window.innerWidth - 236));
+				const y = Math.max(8, Math.min(e.clientY, window.innerHeight - 340));
+				setContextMenu({ x, y, target });
+			},
+			[],
+		);
 
 		const startItemDrag = useCallback(
 			(
@@ -379,6 +433,10 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 							onPointerDown={handlePointerDown}
 							onPointerMove={handlePointerMove}
 							onPointerUp={handlePointerUp}
+							onContextMenu={(e) => {
+								seekAtClientX(e.clientX);
+								openContextMenu(e, "lane");
+							}}
 							className={`relative flex flex-col justify-between cursor-ew-resize shrink-0 ${
 								compactZoom ? "w-[180%]" : "w-full"
 							}`}
@@ -442,6 +500,10 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 											onClick={(e) => {
 												e.stopPropagation();
 												onSelectVideo(clip.id);
+											}}
+											onContextMenu={(e) => {
+												onSelectVideo(clip.id);
+												openContextMenu(e, "video");
 											}}
 											style={{
 												left: pct(clip.startSec),
@@ -540,6 +602,10 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 												e.stopPropagation();
 												onSelectAudio(aud.id);
 											}}
+											onContextMenu={(e) => {
+												onSelectAudio(aud.id);
+												openContextMenu(e, "audio");
+											}}
 											style={{
 												left: pct(aud.startSec),
 												width: pct(aud.durationSec),
@@ -586,6 +652,10 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 											onDoubleClick={(e) => {
 												e.stopPropagation();
 												onEditOverlay?.(ov.id);
+											}}
+											onContextMenu={(e) => {
+												onSelectOverlay(ov.id);
+												openContextMenu(e, "overlay");
 											}}
 											style={{
 												left: pct(ov.startSec),
@@ -651,6 +721,189 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 						</button>
 					</div>
 				</div>
+
+				{contextMenu && (
+					<div
+						ref={menuRef}
+						role="menu"
+						aria-label="时间轴快捷操作"
+						style={{ left: contextMenu.x, top: contextMenu.y }}
+						className="fixed z-[9999] w-56 p-1.5 rounded-[18px] bg-[#18191C] border border-white/[0.1] shadow-[0_24px_60px_rgba(0,0,0,0.88)] flex flex-col gap-0.5 text-[12px]"
+					>
+						<div className="px-2.5 py-1 text-[10.5px] font-medium text-[#7E828A] flex items-center justify-between">
+							<span>
+								{contextMenu.target === "video"
+									? "视频片段"
+									: contextMenu.target === "audio"
+										? "音频轨道"
+										: contextMenu.target === "overlay"
+											? "标注与特效"
+											: "时间轴位置"}
+							</span>
+							<span className="font-mono tabular-nums">{currentTime.toFixed(1)}s</span>
+						</div>
+
+						{onToggleInspector && (
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => {
+									onToggleInspector();
+									setContextMenu(null);
+								}}
+								className="momo-btn w-full px-2.5 py-1.5 rounded-[12px] text-left text-[#ECEFF2] hover:bg-[#26282D] flex items-center gap-2"
+							>
+								<PanelRight className="w-3.5 h-3.5 text-[#B9E2FA]" />
+								<span>{inspectorOpen ? "收起右侧属性栏" : "展开右侧属性栏"}</span>
+							</button>
+						)}
+
+						{onOpenInspectorFacet && (
+							<>
+								<button
+									type="button"
+									role="menuitem"
+									onClick={() => {
+										onOpenInspectorFacet("effects");
+										setContextMenu(null);
+									}}
+									className="momo-btn w-full px-2.5 py-1.5 rounded-[12px] text-left text-[#D4D7DD] hover:bg-[#26282D] hover:text-white flex items-center gap-2"
+								>
+									<SlidersHorizontal className="w-3.5 h-3.5 text-[#B9E2FA]" />
+									<span>背景与画框细节</span>
+								</button>
+								<button
+									type="button"
+									role="menuitem"
+									onClick={() => {
+										onOpenInspectorFacet("layout");
+										setContextMenu(null);
+									}}
+									className="momo-btn w-full px-2.5 py-1.5 rounded-[12px] text-left text-[#D4D7DD] hover:bg-[#26282D] hover:text-white flex items-center gap-2"
+								>
+									<Layers className="w-3.5 h-3.5 text-[#B9E2FA]" />
+									<span>布局与摄像头画中画</span>
+								</button>
+								<button
+									type="button"
+									role="menuitem"
+									onClick={() => {
+										onOpenInspectorFacet("transcript");
+										setContextMenu(null);
+									}}
+									className="momo-btn w-full px-2.5 py-1.5 rounded-[12px] text-left text-[#D4D7DD] hover:bg-[#26282D] hover:text-white flex items-center gap-2"
+								>
+									<Sparkles className="w-3.5 h-3.5 text-[#B9E2FA]" />
+									<span>智能字幕与文案</span>
+								</button>
+								<button
+									type="button"
+									role="menuitem"
+									onClick={() => {
+										onOpenInspectorFacet("cursor");
+										setContextMenu(null);
+									}}
+									className="momo-btn w-full px-2.5 py-1.5 rounded-[12px] text-left text-[#D4D7DD] hover:bg-[#26282D] hover:text-white flex items-center gap-2"
+								>
+									<Crosshair className="w-3.5 h-3.5 text-[#B9E2FA]" />
+									<span>光标缩放与点击音效</span>
+								</button>
+							</>
+						)}
+
+						<div className="h-px bg-white/[0.06] my-0.5" />
+
+						<button
+							type="button"
+							role="menuitem"
+							onClick={() => {
+								onSplitSelected();
+								setContextMenu(null);
+							}}
+							className="momo-btn w-full px-2.5 py-1.5 rounded-[12px] text-left text-[#D4D7DD] hover:bg-[#26282D] hover:text-white flex items-center gap-2"
+						>
+							<Scissors className="w-3.5 h-3.5 text-[#B9E2FA]" />
+							<span>在播放头分割片段 (S)</span>
+						</button>
+
+						{onAddZoomRegion && (
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => {
+									onAddZoomRegion();
+									setContextMenu(null);
+								}}
+								className="momo-btn w-full px-2.5 py-1.5 rounded-[12px] text-left text-[#D4D7DD] hover:bg-[#26282D] hover:text-white flex items-center gap-2"
+							>
+								<Crosshair className="w-3.5 h-3.5 text-[#B9E2FA]" />
+								<span>添加聚焦缩放 (Z)</span>
+							</button>
+						)}
+
+						{(onAddTextOverlay || onAddOverlayClip) && (
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => {
+									(onAddTextOverlay ?? onAddOverlayClip)?.();
+									setContextMenu(null);
+								}}
+								className="momo-btn w-full px-2.5 py-1.5 rounded-[12px] text-left text-[#D4D7DD] hover:bg-[#26282D] hover:text-white flex items-center gap-2"
+							>
+								<Type className="w-3.5 h-3.5 text-[#B9E2FA]" />
+								<span>添加文字标注</span>
+							</button>
+						)}
+
+						{contextMenu.target !== "lane" && canDelete !== false && (
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => {
+									onDeleteSelected();
+									setContextMenu(null);
+								}}
+								className="momo-btn w-full px-2.5 py-1.5 rounded-[12px] text-left text-rose-400 hover:bg-rose-500/15 flex items-center gap-2"
+							>
+								<Trash2 className="w-3.5 h-3.5" />
+								<span>删除选中项 (Del)</span>
+							</button>
+						)}
+
+						{(canUndo || canRedo) && (
+							<>
+								<div className="h-px bg-white/[0.06] my-0.5" />
+								<div className="flex items-center gap-1 px-1">
+									<button
+										type="button"
+										disabled={!canUndo}
+										onClick={() => {
+											onUndo();
+											setContextMenu(null);
+										}}
+										className="momo-btn flex-1 py-1.5 rounded-[10px] text-[#B8BCC4] hover:bg-[#26282D] hover:text-white disabled:opacity-35 flex items-center justify-center gap-1"
+									>
+										<Undo2 className="w-3 h-3" />
+										<span>撤销</span>
+									</button>
+									<button
+										type="button"
+										disabled={!canRedo}
+										onClick={() => {
+											onRedo();
+											setContextMenu(null);
+										}}
+										className="momo-btn flex-1 py-1.5 rounded-[10px] text-[#B8BCC4] hover:bg-[#26282D] hover:text-white disabled:opacity-35 flex items-center justify-center gap-1"
+									>
+										<Redo2 className="w-3 h-3" />
+										<span>重做</span>
+									</button>
+								</div>
+							</>
+						)}
+					</div>
+				)}
 			</section>
 		);
 	},

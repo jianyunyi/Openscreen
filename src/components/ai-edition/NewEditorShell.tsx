@@ -2762,6 +2762,14 @@ export function NewEditorShell() {
 							compactZoom={compactZoom}
 							onToggleCompactZoom={() => setCompactZoom((v) => !v)}
 							onNotify={(msg) => toast.info(msg)}
+							inspectorOpen={inspectorOpen}
+							onToggleInspector={() => setInspectorOpen((v) => !v)}
+							onOpenInspectorFacet={(nextFacet) => {
+								setFacet(nextFacet);
+								setInspectorOpen(true);
+							}}
+							onAddZoomRegion={handleAddZoomAtPlayhead}
+							onAddTextOverlay={() => handleAddTextAtPlayhead()}
 						/>
 					</div>
 				) : null}

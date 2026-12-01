@@ -134,11 +134,23 @@ export const MomoTopBar: React.FC<MomoTopBarProps> = React.memo(
 		const isBookmarkedHere = bookmarkedTimes.some(
 			(t) => Math.abs(t - Math.round(currentTime)) <= 1,
 		);
+		const needsWinControlsPad =
+			typeof window !== "undefined" &&
+			Boolean(window.electronAPI) &&
+			typeof navigator !== "undefined" &&
+			!/mac/i.test(navigator.platform);
 
 		return (
-			<header className="h-[54px] shrink-0 px-0.5 flex items-center justify-between gap-4 bg-black select-none z-20">
+			<header
+				className={`h-[54px] shrink-0 pl-0.5 flex items-center justify-between gap-4 bg-black select-none z-20 [-webkit-app-region:drag] ${
+					needsWinControlsPad ? "pr-[148px]" : "pr-0.5"
+				}`}
+			>
 				{/* Left: Back Arrow Circle + Project Dropdown */}
-				<div className="flex items-center gap-3 min-w-0" ref={projectRef}>
+				<div
+					className="flex items-center gap-3 min-w-0 [-webkit-app-region:no-drag]"
+					ref={projectRef}
+				>
 					<button
 						type="button"
 						onClick={onBackHome}
@@ -271,7 +283,7 @@ export const MomoTopBar: React.FC<MomoTopBarProps> = React.memo(
 
 				{/* Center: 4 Minimal Canvas Tools matching MOMO screenshot */}
 				<div
-					className="flex items-center gap-2"
+					className="flex items-center gap-2 [-webkit-app-region:no-drag]"
 					role="toolbar"
 					aria-label="画布快捷工具"
 					ref={toolRef}
@@ -521,7 +533,10 @@ export const MomoTopBar: React.FC<MomoTopBarProps> = React.memo(
 				</div>
 
 				{/* Right: AI Panel Toggle + Quick Actions Circle + Ice-Sky-Blue Export Pill */}
-				<div className="flex items-center gap-2.5 shrink-0" ref={shareRef}>
+				<div
+					className="flex items-center gap-2.5 shrink-0 [-webkit-app-region:no-drag]"
+					ref={shareRef}
+				>
 					<button
 						type="button"
 						onClick={onToggleChat}

@@ -18,6 +18,7 @@ interface MomoSidebarProps {
 	activeSection: RailSection;
 	onSelectSection: (section: RailSection) => void;
 	onOpenLicense: () => void;
+	onOpenAccount?: () => void;
 }
 
 const TOP_ITEMS: {
@@ -42,7 +43,7 @@ const BOTTOM_ITEMS: {
 ];
 
 export const MomoSidebar: React.FC<MomoSidebarProps> = React.memo(
-	({ activeSection, onSelectSection, onOpenLicense }) => {
+	({ activeSection, onSelectSection, onOpenLicense, onOpenAccount }) => {
 		return (
 			<aside
 				aria-label="纸雀主导航"
@@ -52,9 +53,10 @@ export const MomoSidebar: React.FC<MomoSidebarProps> = React.memo(
 				<div className="flex flex-col items-center w-full">
 					<button
 						type="button"
-						onClick={() => onSelectSection("projects")}
-						aria-label="纸雀视频工作室"
-						className="momo-btn w-[42px] h-[42px] rounded-[13px] bg-[#18191C] hover:bg-[#222429] border border-white/[0.06] flex items-center justify-center mb-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA]"
+						onClick={onOpenAccount ?? onOpenLicense}
+						title="纸雀个人中心 · 登录与会员"
+						aria-label="打开纸雀个人中心"
+						className="momo-btn w-[42px] h-[42px] rounded-[13px] bg-[#18191C] hover:bg-[#222429] border border-white/[0.06] hover:border-[#B9E2FA]/45 flex items-center justify-center mb-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA]"
 					>
 						<img src={logoMark} alt="" draggable={false} className="w-6 h-6 object-contain" />
 					</button>

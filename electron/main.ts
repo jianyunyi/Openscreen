@@ -211,12 +211,12 @@ function createWindow() {
 		return;
 	}
 
-	if (process.env.OPENSCREEN_START_IN_EDITOR === "1") {
-		createEditorWindowWrapper();
+	if (process.env.OPENSCREEN_START_IN_HUD === "1") {
+		mainWindow = createHudOverlayWindow();
 		return;
 	}
 
-	mainWindow = createHudOverlayWindow();
+	createEditorWindowWrapper();
 }
 
 function showMainWindow() {
