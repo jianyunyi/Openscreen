@@ -29,6 +29,18 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
+      - name: Stage whisper-stt binaries (win32-x64)
+        shell: pwsh
+        run: |
+          $dest = "electron/native/bin/win32-x64"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          $tarPath = Join-Path $env:RUNNER_TEMP "whisper-stt-win32-x64.tar.gz"
+          Invoke-WebRequest -Uri "https://zhique.us.ci/models/whisper-stt-win32-x64.tar.gz" -OutFile $tarPath
+          $got = (Get-FileHash $tarPath -Algorithm SHA256).Hash.ToLower()
+          $expected = "5ccb570c7707b287fb1d21550401b5bcdf6fd6ddaa0a38ebbbf5e36263e145d1"
+          if ($got -ne $expected) { throw "whisper-stt SHA-256 mismatch: $got != $expected" }
+          tar -xzf $tarPath -C $dest
+          Remove-Item $tarPath -Force -ErrorAction SilentlyContinue
       - name: Build Windows Installer
         env:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
