@@ -107,6 +107,14 @@ jobs:
         with:
           name: zhique-windows-x64-feed
           path: release-feed
+      - name: Flatten release-feed artifacts
+        shell: bash
+        run: |
+          mkdir -p release-feed-flat
+          find release-feed -type f \( -name '*.exe' -o -name '*.blockmap' -o -name 'latest.yml' \) -exec cp -f {} release-feed-flat/ \;
+          rm -rf release-feed
+          mv release-feed-flat release-feed
+          ls -la release-feed
       - name: Create or update release
         env:
           GH_TOKEN: ${{ github.token }}
