@@ -1095,7 +1095,7 @@ export function NewEditorShell() {
 	const handleConfirmUnsaved = useCallback(
 		(choice: UnsavedChoice) => {
 			if (!unsavedPrompt) return;
-			const { action, resolve } = unsavedPrompt;
+			const { resolve } = unsavedPrompt;
 			setUnsavedPrompt(null);
 			// ponytail: resolve the action when the user picks save / discard.
 			// The "continue with action" path is handled below in handleNewRecording /
@@ -1115,11 +1115,6 @@ export function NewEditorShell() {
 						resolve("cancel");
 						return;
 					}
-				}
-				if (action === "record") {
-					void window.electronAPI?.startNewRecording?.().catch((err) => {
-						console.warn("[editor] failed to start a new recording:", err);
-					});
 				}
 				resolve(choice);
 			})();

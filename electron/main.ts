@@ -1519,7 +1519,7 @@ appReady?.then(async () => {
 			isForceClosing = false;
 			mainWindow = null;
 		}
-		showMainWindow();
+		mainWindow = createHudOverlayWindow();
 	}
 
 	const { mcpController, mcpAppChannel } = registerIpcHandlers(
