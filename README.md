@@ -141,3 +141,9 @@ npm run build:win
 - 本项目基于优秀的开源项目 [getopenscreen/openscreen](https://github.com/getopenscreen/openscreen) 进行深度中文品牌定制、商业化扩展与工作台交互升级。
 - 工作台暗色卡片结构与交互视觉参考 [jianyunyi/momo-web-app](https://github.com/jianyunyi/momo-web-app)。
 - 遵循 [MIT License](./LICENSE) 开源许可协议，第三方依赖版权说明见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
+
+---
+
+## 支持作者
+
+欢迎通过爱发电支持纸雀的开发：[爱发电主页](https://ifdian.net/a/jianyunyi)
