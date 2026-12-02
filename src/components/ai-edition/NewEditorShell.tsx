@@ -2597,8 +2597,8 @@ export function NewEditorShell() {
 										setQualityTier(q);
 										toast.success(`导出分辨率已切换为 ${q}`);
 									}}
-									onSubmitPrompt={() => {
-										const text = draftScript.trim();
+									onSubmitPrompt={(overridePrompt?: string) => {
+										const text = (overridePrompt ?? draftScript).trim();
 										if (!text) {
 											setPromptMode("ai");
 											setChatOpen(true);

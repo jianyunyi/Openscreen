@@ -1,6 +1,7 @@
 import { Check, Mic, Plus, Send } from "lucide-react";
 import { motion } from "motion/react";
 import React, { useState } from "react";
+import { AiSkillsBar } from "../AiSkillsBar";
 import { AI_SAMPLE_PROMPTS } from "./studioData";
 import type { AspectFormat, GenerationMode, QualityTier } from "./types";
 
@@ -13,7 +14,7 @@ interface MomoPromptPanelProps {
 	onChangeFormat: (fmt: AspectFormat) => void;
 	quality: QualityTier;
 	onChangeQuality: (q: QualityTier) => void;
-	onSubmitPrompt: () => void;
+	onSubmitPrompt: (overridePrompt?: string) => void;
 	onInsertSample: () => void;
 	onNotify: (msg: string) => void;
 }
@@ -103,6 +104,9 @@ export const MomoPromptPanel: React.FC<MomoPromptPanelProps> = React.memo(
 					})}
 				</div>
 
+				{/* Skill 栏：视频 / 音频 / 特效能力选择与自定义 */}
+				<AiSkillsBar compact onRunSelected={(prompt) => onSubmitPrompt(prompt)} />
+
 				{/* Dot-Matrix Script Prompt Card */}
 				<div className="flex-1 min-h-[112px] rounded-[20px] bg-[#1C1D20] p-2.5 flex flex-col justify-between gap-2">
 					<div className="flex-1 min-h-0 rounded-[15px] momo-dot-matrix border border-white/[0.04] focus-within:border-[#B9E2FA]/45 transition-colors flex flex-col">
@@ -152,7 +156,7 @@ export const MomoPromptPanel: React.FC<MomoPromptPanelProps> = React.memo(
 
 						<button
 							type="button"
-							onClick={onSubmitPrompt}
+							onClick={() => onSubmitPrompt()}
 							title="发送给 AI 导演"
 							aria-label="发送给 AI 导演"
 							className="momo-sky-btn w-9 h-9 rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"

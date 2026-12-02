@@ -7,6 +7,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useEditorDialogActions, useEditorDialogSection } from "@/contexts/EditorDialogsContext";
 import { useScopedT } from "@/contexts/I18nContext";
 import { applyCreatorRecipe, type CreatorRecipeId } from "@/lib/ai-edition/recipes/creatorRecipes";
+import { useAiSkillsStore } from "@/lib/ai-edition/skills";
 import {
 	applyAgentDocumentIfCurrent,
 	runAgentTurn,
@@ -35,6 +36,7 @@ import {
 	PROVIDER_DEFINITIONS,
 	type ReasoningEffort,
 } from "../../../electron/ai-edition/provider-registry";
+import { AiSkillsBar } from "./AiSkillsBar";
 import { ChatUsageSummary } from "./ChatUsageSummary";
 import { ChatWelcome } from "./ChatWelcome";
 import { canSendChat } from "./chatAvailability";
@@ -1096,8 +1098,15 @@ export function ChatStripPanel() {
 			// Capture the document and its revision together before awaiting the turn.
 			// Stop returns the completed tools' aggregate too: commit it once so the
 			// entire turn has one save and one undo step, regardless of tool count.
+			const effectivePrompt = useAiSkillsStore.getState().buildPromptWithSkills(text);
 			const { result, applyDocument } = await runAgentTurn((documentSnapshot) =>
-				nativeBridgeClient.aiEdition.chatRun(projectId, sessionId, text, documentSnapshot, run.id),
+				nativeBridgeClient.aiEdition.chatRun(
+					projectId,
+					sessionId,
+					effectivePrompt,
+					documentSnapshot,
+					run.id,
+				),
 			);
 			if (!isCurrent()) return;
 			if (result.document) {
@@ -2021,6 +2030,7 @@ export function ChatStripPanel() {
 				)}
 			</div>
 
+			<AiSkillsBar disabled={busy} onRunSelected={(prompt) => void send(prompt)} />
 			<CreatorRecipesBar disabled={busy} />
 
 			<div className={styles.chatInput}>
