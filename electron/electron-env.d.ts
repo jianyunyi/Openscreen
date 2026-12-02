@@ -297,6 +297,7 @@ interface Window {
 		setCommercialLicenseKey: (
 			licenseKey: string | null,
 		) => Promise<{ success: boolean; error?: string }>;
+		getCommercialMachineId: () => Promise<string>;
 		openRepoPage: () => Promise<void>;
 		starPromptExportFinished: () => Promise<{ offer: boolean; store: boolean }>;
 		dismissStarPrompt: () => Promise<void>;

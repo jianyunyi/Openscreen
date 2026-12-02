@@ -66,7 +66,10 @@ import {
 } from "../ai-edition/chat-service";
 import type { CursorTelemetryReader } from "../ai-edition/deep-agent/service";
 import { DocumentService } from "../ai-edition/document-service";
-import { setHostedGatewayLicenseKey } from "../ai-edition/hosted-auth";
+import {
+	getOrCreateHardwareMachineId,
+	setHostedGatewayLicenseKey,
+} from "../ai-edition/hosted-auth";
 import { LlmConfigStore } from "../ai-edition/llm-config-store";
 import { StylePresetService } from "../ai-edition/style-preset-service";
 import { AppSettingsStore } from "../app-settings";
@@ -4248,6 +4251,10 @@ export function registerIpcHandlers(
 		} catch (error) {
 			return { success: false, error: String(error) };
 		}
+	});
+
+	ipcMain.handle("commercial:get-machine-id", () => {
+		return getOrCreateHardwareMachineId(app.getPath("userData"));
 	});
 
 	// Return base path for assets so renderer can resolve file:// paths in production

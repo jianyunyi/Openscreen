@@ -42,15 +42,37 @@ function activePublicKeyHex(explicit?: string): string {
 
 export const COMMERCIAL_API_BASE_URL = "https://zhique.us.ci";
 export const LICENSE_TRIAL_URL = `${COMMERCIAL_API_BASE_URL}/#contact`;
+/** Maximum offline usage window allowed after the last successful cloud check (7 days). */
+export const OFFLINE_GRACE_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
 
 const LICENSE_STORAGE_KEY = "zhique.commercial.license.v1";
 const AI_QUOTA_STORAGE_KEY = "zhique.commercial.aiQuota.v1";
 const MACHINE_ID_STORAGE_KEY = "zhique.commercial.machineId.v1";
 
-function getOrCreateMachineId(): string {
+let cachedHardwareMachineId: string | null = null;
+
+type OnlineVerifyResult = {
+	checked: boolean;
+	valid: boolean;
+	status?: string;
+	error?: string;
+};
+
+let vitestOnlineVerifierHook: ((licenseKey: string) => Promise<OnlineVerifyResult>) | null = null;
+
+/** Vitest-only hook to simulate cloud verify responses (online pass, max_devices, offline). */
+export function setTestOnlineVerifierForVitest(
+	hook: ((licenseKey: string) => Promise<OnlineVerifyResult>) | null,
+): void {
+	if (!isVitestEnv) return;
+	vitestOnlineVerifierHook = hook;
+}
+
+function getOrCreateFallbackMachineId(): string {
+	if (cachedHardwareMachineId) return cachedHardwareMachineId;
 	try {
 		const existing = globalThis.localStorage?.getItem?.(MACHINE_ID_STORAGE_KEY);
-		if (existing && existing.length >= 8) return existing;
+		if (existing && /^[A-Za-z0-9_-]{8,128}$/.test(existing)) return existing;
 	} catch {
 		// ignore storage read error
 	}
@@ -67,14 +89,59 @@ function getOrCreateMachineId(): string {
 	return generated;
 }
 
-async function verifyAndBindLicenseOnline(
-	licenseKey: string,
-): Promise<{ checked: boolean; valid: boolean; error?: string }> {
-	if (isVitestEnv || typeof globalThis.fetch !== "function") {
-		return { checked: false, valid: true };
+async function resolveMachineId(): Promise<string> {
+	if (cachedHardwareMachineId) return cachedHardwareMachineId;
+	if (
+		typeof window !== "undefined" &&
+		typeof window.electronAPI?.getCommercialMachineId === "function"
+	) {
+		try {
+			const ipcId = await window.electronAPI.getCommercialMachineId();
+			if (typeof ipcId === "string" && /^[A-Za-z0-9_-]{8,128}$/.test(ipcId.trim())) {
+				cachedHardwareMachineId = ipcId.trim();
+				try {
+					globalThis.localStorage?.setItem?.(MACHINE_ID_STORAGE_KEY, cachedHardwareMachineId);
+				} catch {
+					// ignore storage mirror errors
+				}
+				return cachedHardwareMachineId;
+			}
+		} catch {
+			// Fall back if IPC unavailable
+		}
+	}
+	return getOrCreateFallbackMachineId();
+}
+
+export function isWithinOfflineGrace(
+	lastOnlineVerifiedAt: number | null | undefined,
+	nowMs: number = Date.now(),
+): boolean {
+	if (
+		typeof lastOnlineVerifiedAt !== "number" ||
+		!Number.isFinite(lastOnlineVerifiedAt) ||
+		lastOnlineVerifiedAt <= 0
+	) {
+		return false;
+	}
+	if (lastOnlineVerifiedAt > nowMs + 60_000) {
+		return false;
+	}
+	return nowMs - lastOnlineVerifiedAt <= OFFLINE_GRACE_PERIOD_MS;
+}
+
+async function verifyAndBindLicenseOnline(licenseKey: string): Promise<OnlineVerifyResult> {
+	if (isVitestEnv) {
+		if (vitestOnlineVerifierHook) {
+			return vitestOnlineVerifierHook(licenseKey);
+		}
+		return { checked: true, valid: true };
+	}
+	if (typeof globalThis.fetch !== "function") {
+		return { checked: false, valid: false, error: "当前运行环境不支持联网核验" };
 	}
 	try {
-		const machineId = getOrCreateMachineId();
+		const machineId = await resolveMachineId();
 		const deviceName =
 			typeof navigator !== "undefined"
 				? String(navigator.platform || "desktop").slice(0, 64)
@@ -88,26 +155,67 @@ async function verifyAndBindLicenseOnline(
 		const data = (await resp.json().catch(() => null)) as {
 			ok?: boolean;
 			valid?: boolean;
+			status?: string;
 			error?: string;
 		} | null;
-		if (data && data.ok && data.valid === false) {
+		if (!resp.ok || (data && data.valid === false)) {
 			return {
 				checked: true,
 				valid: false,
-				error: data.error || "授权码云端核验未通过",
-			};
-		}
-		if (resp.status === 403) {
-			return {
-				checked: true,
-				valid: false,
-				error: data?.error || "该激活码已被吊销或超出设备上限",
+				status: data?.status,
+				error: data?.error || "授权码云端核验未通过",
 			};
 		}
 		return { checked: true, valid: true };
 	} catch {
-		// Offline fallback: Ed25519 offline signature remains valid when unreachable
-		return { checked: false, valid: true };
+		return {
+			checked: false,
+			valid: false,
+			status: "network_error",
+			error: "无法连接至授权核验服务器 zhique.us.ci，请检查网络或代理设置后重试",
+		};
+	}
+}
+
+export async function unbindAllDevices(params: {
+	orderId?: string;
+	licenseKey?: string;
+	contact: string;
+}): Promise<{
+	ok: boolean;
+	cleared?: boolean;
+	previousCount?: number;
+	message?: string;
+	error?: string;
+}> {
+	if (typeof globalThis.fetch !== "function") {
+		return { ok: false, error: "当前环境不支持网络请求" };
+	}
+	try {
+		const resp = await globalThis.fetch(`${COMMERCIAL_API_BASE_URL}/api/license/unbind-all`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(params),
+			signal: AbortSignal.timeout(8000),
+		});
+		const data = (await resp.json().catch(() => null)) as {
+			ok?: boolean;
+			cleared?: boolean;
+			previousCount?: number;
+			message?: string;
+			error?: string;
+		} | null;
+		if (!resp.ok || !data?.ok) {
+			return { ok: false, error: data?.error || "解绑旧设备失败，请核对信息" };
+		}
+		return {
+			ok: true,
+			cleared: data.cleared,
+			previousCount: data.previousCount,
+			message: data.message,
+		};
+	} catch {
+		return { ok: false, error: "网络请求失败，请检查网络连接后重试" };
 	}
 }
 
@@ -125,6 +233,7 @@ export interface LicensePayload {
 export interface VerifyLicenseResult {
 	valid: boolean;
 	payload?: LicensePayload;
+	status?: string;
 	error?: string;
 }
 
@@ -312,9 +421,10 @@ function writeStoredQuota(used: number, dateKey = todayDateKey()): void {
 interface StoredLicenseRecord {
 	key: string;
 	payload: LicensePayload;
+	lastOnlineVerifiedAt?: number;
 }
 
-function readStoredLicense(): StoredLicenseRecord | null {
+function readRawStoredLicense(): StoredLicenseRecord | null {
 	try {
 		const raw = globalThis.localStorage?.getItem(LICENSE_STORAGE_KEY);
 		if (!raw) return null;
@@ -333,11 +443,24 @@ function readStoredLicense(): StoredLicenseRecord | null {
 	}
 }
 
+function readStoredLicense(): (StoredLicenseRecord & { lastOnlineVerifiedAt: number }) | null {
+	const parsed = readRawStoredLicense();
+	if (!parsed) return null;
+	if (!isWithinOfflineGrace(parsed.lastOnlineVerifiedAt)) {
+		return null;
+	}
+	return {
+		...parsed,
+		lastOnlineVerifiedAt: parsed.lastOnlineVerifiedAt as number,
+	};
+}
+
 export interface CommercialState {
 	isPro: boolean;
 	plan: CommercialPlan;
 	licenseKey: string | null;
 	licensePayload: LicensePayload | null;
+	lastOnlineVerifiedAt: number | null;
 	dailyAiUsed: number;
 	dailyAiLimit: number;
 	activateModalOpen: boolean;
@@ -350,6 +473,7 @@ export interface CommercialState {
 	refreshQuota: (resetForTest?: boolean) => void;
 }
 
+const rawBootStored = readRawStoredLicense();
 const initialStored = readStoredLicense();
 
 function syncLicenseKeyToMain(key: string | null): void {
@@ -357,11 +481,27 @@ function syncLicenseKeyToMain(key: string | null): void {
 	void window.electronAPI?.setCommercialLicenseKey?.(key);
 }
 
+function persistLicenseRecord(
+	key: string,
+	payload: LicensePayload,
+	lastOnlineVerifiedAt: number,
+): void {
+	try {
+		globalThis.localStorage?.setItem(
+			LICENSE_STORAGE_KEY,
+			JSON.stringify({ key, payload, lastOnlineVerifiedAt }),
+		);
+	} catch {
+		// ignore storage errors in restricted environments
+	}
+}
+
 export const useCommercialStore = create<CommercialState>((set, get) => ({
 	isPro: Boolean(initialStored),
 	plan: initialStored?.payload.p ?? "free",
 	licenseKey: initialStored?.key ?? null,
 	licensePayload: initialStored?.payload ?? null,
+	lastOnlineVerifiedAt: initialStored?.lastOnlineVerifiedAt ?? null,
 	dailyAiUsed: readStoredQuota(),
 	dailyAiLimit: FREE_DAILY_AI_LIMIT,
 	activateModalOpen: false,
@@ -372,21 +512,23 @@ export const useCommercialStore = create<CommercialState>((set, get) => ({
 		if (!res.valid || !res.payload) {
 			return res;
 		}
+		// Require live online verification + device binding on activation (prevents hosts bypass)
 		const cloudCheck = await verifyAndBindLicenseOnline(normalized);
-		if (!cloudCheck.valid) {
-			return { valid: false, error: cloudCheck.error ?? "云端设备绑定校验未通过" };
+		if (!cloudCheck.checked || !cloudCheck.valid) {
+			return {
+				valid: false,
+				status: cloudCheck.status,
+				error: cloudCheck.error ?? "激活授权码与绑定设备需要联网核验，请检查网络设置后重试",
+			};
 		}
-		try {
-			globalThis.localStorage?.setItem(
-				LICENSE_STORAGE_KEY,
-				JSON.stringify({ key: normalized, payload: res.payload }),
-			);
-		} catch {}
+		const verifiedAt = Date.now();
+		persistLicenseRecord(normalized, res.payload, verifiedAt);
 		set({
 			isPro: true,
 			plan: res.payload.p,
 			licenseKey: normalized,
 			licensePayload: res.payload,
+			lastOnlineVerifiedAt: verifiedAt,
 		});
 		syncLicenseKeyToMain(normalized);
 		return res;
@@ -394,15 +536,17 @@ export const useCommercialStore = create<CommercialState>((set, get) => ({
 	deactivateLicense: () => {
 		const currentKey = get().licenseKey;
 		if (currentKey && !isVitestEnv && typeof globalThis.fetch === "function") {
-			void globalThis
-				.fetch(`${COMMERCIAL_API_BASE_URL}/api/license/deactivate`, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ licenseKey: currentKey, machineId: getOrCreateMachineId() }),
-				})
-				.catch(() => {
-					// Best-effort device unbind
-				});
+			void resolveMachineId().then((machineId) =>
+				globalThis
+					.fetch(`${COMMERCIAL_API_BASE_URL}/api/license/deactivate`, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ licenseKey: currentKey, machineId }),
+					})
+					.catch(() => {
+						// Best-effort device unbind
+					}),
+			);
 		}
 		try {
 			globalThis.localStorage?.removeItem(LICENSE_STORAGE_KEY);
@@ -413,13 +557,27 @@ export const useCommercialStore = create<CommercialState>((set, get) => ({
 			plan: "free",
 			licenseKey: null,
 			licensePayload: null,
+			lastOnlineVerifiedAt: null,
 		});
 	},
 	ensureLicenseValid: () => {
 		const state = get();
 		if (!state.isPro) return false;
-		if (isLicenseExpired(state.licensePayload)) {
-			state.deactivateLicense();
+		if (
+			isLicenseExpired(state.licensePayload) ||
+			!isWithinOfflineGrace(state.lastOnlineVerifiedAt)
+		) {
+			try {
+				globalThis.localStorage?.removeItem(LICENSE_STORAGE_KEY);
+			} catch {}
+			syncLicenseKeyToMain(null);
+			set({
+				isPro: false,
+				plan: "free",
+				licenseKey: null,
+				licensePayload: null,
+				lastOnlineVerifiedAt: null,
+			});
 			return false;
 		}
 		return true;
@@ -459,19 +617,47 @@ export const useCommercialStore = create<CommercialState>((set, get) => ({
 	},
 }));
 
-// Re-verify persisted license asynchronously on boot (offline Ed25519 + cloud revocation/device check)
-if (initialStored) {
-	void verifyLicenseKeyOffline(initialStored.key).then(async (res) => {
-		if (!res.valid) {
+// Re-verify persisted license asynchronously on boot (offline Ed25519 + 7-day offline grace cap)
+if (rawBootStored) {
+	void verifyLicenseKeyOffline(rawBootStored.key).then(async (res) => {
+		if (!res.valid || !res.payload) {
 			useCommercialStore.getState().deactivateLicense();
 			return;
 		}
-		const cloud = await verifyAndBindLicenseOnline(initialStored.key);
+		const cloud = await verifyAndBindLicenseOnline(rawBootStored.key);
+		if (cloud.checked && cloud.valid) {
+			const verifiedAt = Date.now();
+			persistLicenseRecord(rawBootStored.key, res.payload, verifiedAt);
+			useCommercialStore.setState({
+				isPro: true,
+				plan: res.payload.p,
+				licenseKey: rawBootStored.key,
+				licensePayload: res.payload,
+				lastOnlineVerifiedAt: verifiedAt,
+			});
+			syncLicenseKeyToMain(rawBootStored.key);
+			return;
+		}
 		if (cloud.checked && !cloud.valid) {
 			useCommercialStore.getState().deactivateLicense();
 			return;
 		}
-		syncLicenseKeyToMain(initialStored.key);
+		// Unreachable online: only permit within 7-day offline grace window
+		if (isWithinOfflineGrace(rawBootStored.lastOnlineVerifiedAt)) {
+			syncLicenseKeyToMain(rawBootStored.key);
+		} else {
+			try {
+				globalThis.localStorage?.removeItem(LICENSE_STORAGE_KEY);
+			} catch {}
+			syncLicenseKeyToMain(null);
+			useCommercialStore.setState({
+				isPro: false,
+				plan: "free",
+				licenseKey: null,
+				licensePayload: null,
+				lastOnlineVerifiedAt: null,
+			});
+		}
 	});
 } else {
 	syncLicenseKeyToMain(null);

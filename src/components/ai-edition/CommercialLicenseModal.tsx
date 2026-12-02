@@ -6,6 +6,7 @@ import {
 	Gift,
 	KeyRound,
 	Loader2,
+	RefreshCw,
 	Search,
 	ShieldCheck,
 	Sparkles,
@@ -18,6 +19,7 @@ import {
 	FREE_DAILY_AI_LIMIT,
 	getLicenseRemainingDays,
 	LICENSE_TRIAL_URL,
+	unbindAllDevices,
 	useCommercialStore,
 } from "@/lib/commercial/license";
 import { ModalShell } from "./Modals";
@@ -40,10 +42,12 @@ export function CommercialLicenseModal() {
 	const [inputKey, setInputKey] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [subPanel, setSubPanel] = useState<"none" | "trial" | "lookup">("none");
+	const [subPanel, setSubPanel] = useState<"none" | "trial" | "lookup" | "unbind">("none");
 	const [trialContact, setTrialContact] = useState("");
 	const [lookupOrderId, setLookupOrderId] = useState("");
 	const [lookupContact, setLookupContact] = useState("");
+	const [unbindOrderOrKey, setUnbindOrderOrKey] = useState("");
+	const [unbindContact, setUnbindContact] = useState("");
 
 	const handleClose = () => {
 		if (busy) return;
@@ -158,8 +162,49 @@ export function CommercialLicenseModal() {
 				);
 				setOpen(false);
 			} else {
+				if (res.status === "max_devices_reached") {
+					setUnbindOrderOrKey((prev) => prev || trimmed);
+					setSubPanel("unbind");
+				}
 				setError(res.error ?? L("激活码无效", "Invalid license key"));
 			}
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const handleUnbindAll = async () => {
+		const target = unbindOrderOrKey.trim() || inputKey.trim();
+		const contact = unbindContact.trim();
+		if (!target || !contact || busy) {
+			setError(
+				L(
+					"请填写「订单号或激活码」与下单邮箱/联系信息",
+					"Enter your order ID (or license key) and contact email",
+				),
+			);
+			return;
+		}
+		setBusy(true);
+		setError(null);
+		try {
+			const isKey = target.replace(/\s+/g, "").startsWith("ZQ1-");
+			const res = await unbindAllDevices(
+				isKey ? { licenseKey: target, contact } : { orderId: target, contact },
+			);
+			if (!res.ok) {
+				setError(res.error ?? L("解绑旧设备失败", "Failed to unbind devices"));
+				return;
+			}
+			setSubPanel("none");
+			setUnbindContact("");
+			toast.success(
+				res.message ??
+					L(
+						"已解绑全部旧设备，请重新点击「立即激活」",
+						"All old devices unbound. Click Activate now.",
+					),
+			);
 		} finally {
 			setBusy(false);
 		}
@@ -212,14 +257,17 @@ export function CommercialLicenseModal() {
 		L("解锁 1080p / 4K 原画 60fps 导出", "1080p / 4K source-quality 60fps export"),
 		L(`彻底去除右下角「${brand}」品牌水印`, `No "${brand}" watermark`),
 		L("不限次数 AI 智能精修与字幕重排", "Unlimited AI edits and caption reflow"),
-		L("Ed25519 离线签名验证，断网可用", "Ed25519 offline verification, works without network"),
+		L(
+			"双设备绑定，核验后支持 7 天离线使用与自主解绑",
+			"Up to 2 devices with 7-day offline grace & self-unbind",
+		),
 	];
 
 	return (
 		<ModalShell
 			open={open}
 			onClose={handleClose}
-			title={L(`${brand} Pro 会员与离线激活`, `${brand} Pro & Offline Activation`)}
+			title={L(`${brand} Pro 会员与授权激活`, `${brand} Pro & License Activation`)}
 			subtitle={L(
 				"解锁 1080p / 4K 原画无水印导出与无限次 AI 自动剪辑",
 				"Unlock watermark-free 1080p / 4K export and unlimited AI editing",
@@ -464,6 +512,32 @@ export function CommercialLicenseModal() {
 								<Search size={12} />
 								<span>{L("订单号找回激活码", "Recover order key")}</span>
 							</button>
+							<button
+								type="button"
+								disabled={busy}
+								onClick={() => {
+									setError(null);
+									if (!unbindOrderOrKey && inputKey.trim()) {
+										setUnbindOrderOrKey(inputKey.trim());
+									}
+									setSubPanel((p) => (p === "unbind" ? "none" : "unbind"));
+								}}
+								style={{
+									display: "inline-flex",
+									alignItems: "center",
+									gap: 4,
+									background: "transparent",
+									border: "none",
+									padding: 0,
+									color: subPanel === "unbind" ? "var(--fg)" : "var(--fg-2)",
+									fontWeight: 500,
+									fontSize: 12,
+									cursor: "pointer",
+								}}
+							>
+								<RefreshCw size={12} />
+								<span>{L("解绑全部旧设备", "Unbind all devices")}</span>
+							</button>
 						</div>
 						<button
 							type="button"
@@ -561,6 +635,51 @@ export function CommercialLicenseModal() {
 							>
 								{busy ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
 								<span>{L("找回并激活", "Recover & Activate")}</span>
+							</button>
+						</div>
+					) : null}
+					{subPanel === "unbind" ? (
+						<div
+							style={{
+								marginTop: 10,
+								padding: "10px 12px",
+								borderRadius: 10,
+								border: "1px solid var(--border-soft)",
+								background: "var(--surface)",
+								display: "flex",
+								gap: 8,
+								alignItems: "center",
+								flexWrap: "wrap",
+							}}
+						>
+							<input
+								type="text"
+								value={unbindOrderOrKey}
+								onChange={(e) => setUnbindOrderOrKey(e.target.value)}
+								placeholder={L("支付订单号或 ZQ1- 激活码", "Order ID or ZQ1- key")}
+								className={styles.control}
+								style={{ flex: "1 1 180px", fontSize: 12 }}
+								disabled={busy}
+							/>
+							<input
+								type="text"
+								value={unbindContact}
+								onChange={(e) => setUnbindContact(e.target.value)}
+								placeholder={L("下单 / 领码邮箱或备注", "Buyer email / contact")}
+								className={styles.control}
+								style={{ flex: "1 1 160px", fontSize: 12 }}
+								disabled={busy}
+							/>
+							<button
+								type="button"
+								className={`${styles.btn} ${styles.btnPrimary}`}
+								disabled={
+									(!unbindOrderOrKey.trim() && !inputKey.trim()) || !unbindContact.trim() || busy
+								}
+								onClick={() => void handleUnbindAll()}
+							>
+								{busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+								<span>{L("清空全部设备绑定", "Reset Devices")}</span>
 							</button>
 						</div>
 					) : null}

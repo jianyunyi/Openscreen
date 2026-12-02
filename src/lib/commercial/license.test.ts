@@ -5,6 +5,9 @@ import {
 	ED25519_PUBLIC_KEY_HEX,
 	FREE_DAILY_AI_LIMIT,
 	getLicenseRemainingDays,
+	isWithinOfflineGrace,
+	OFFLINE_GRACE_PERIOD_MS,
+	setTestOnlineVerifierForVitest,
 	setTestPublicKeyHexForVitest,
 	useCommercialStore,
 	verifyLicenseKeyOffline,
@@ -17,6 +20,7 @@ describe("commercial license & paywall engine (纸雀)", () => {
 	beforeEach(() => {
 		useCommercialStore.getState().deactivateLicense();
 		useCommercialStore.getState().refreshQuota(true);
+		setTestOnlineVerifierForVitest(null);
 		const probe = signLicenseKey({
 			plan: "pro",
 			user: "probe",
@@ -27,6 +31,7 @@ describe("commercial license & paywall engine (纸雀)", () => {
 	});
 
 	afterEach(() => {
+		setTestOnlineVerifierForVitest(null);
 		setTestPublicKeyHexForVitest(null);
 	});
 
@@ -145,5 +150,51 @@ describe("commercial license & paywall engine (纸雀)", () => {
 
 		const proScene = withCommercialWatermark(dummyScene, clips, true);
 		expect(proScene.annotations).toHaveLength(0);
+	});
+
+	it("blocks offline initial activation and revokes Pro once 7-day offline grace expires", async () => {
+		const { licenseKey } = signLicenseKey({
+			plan: "lifetime",
+			user: "offline-tester",
+			days: null,
+			seedHex: TEST_SIGNING_SEED_HEX,
+		});
+
+		// Simulating hosts block / offline during initial activation must fail
+		setTestOnlineVerifierForVitest(async () => ({
+			checked: false,
+			valid: false,
+			status: "network_error",
+			error: "无法连接至授权核验服务器",
+		}));
+		const blocked = await useCommercialStore.getState().activateLicense(licenseKey);
+		expect(blocked.valid).toBe(false);
+		expect(useCommercialStore.getState().isPro).toBe(false);
+
+		// Simulating max_devices_reached propagates status cleanly
+		setTestOnlineVerifierForVitest(async () => ({
+			checked: true,
+			valid: false,
+			status: "max_devices_reached",
+			error: "超出设备上限",
+		}));
+		const maxDev = await useCommercialStore.getState().activateLicense(licenseKey);
+		expect(maxDev.valid).toBe(false);
+		expect(maxDev.status).toBe("max_devices_reached");
+
+		// Online activation succeeds and records lastOnlineVerifiedAt within 7-day grace
+		setTestOnlineVerifierForVitest(async () => ({ checked: true, valid: true }));
+		const ok = await useCommercialStore.getState().activateLicense(licenseKey);
+		expect(ok.valid).toBe(true);
+		expect(useCommercialStore.getState().isPro).toBe(true);
+		expect(isWithinOfflineGrace(useCommercialStore.getState().lastOnlineVerifiedAt)).toBe(true);
+		expect(useCommercialStore.getState().ensureLicenseValid()).toBe(true);
+
+		// Moving lastOnlineVerifiedAt beyond 7 days revokes Pro via ensureLicenseValid()
+		useCommercialStore.setState({
+			lastOnlineVerifiedAt: Date.now() - OFFLINE_GRACE_PERIOD_MS - 60_000,
+		});
+		expect(useCommercialStore.getState().ensureLicenseValid()).toBe(false);
+		expect(useCommercialStore.getState().isPro).toBe(false);
 	});
 });
