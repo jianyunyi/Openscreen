@@ -8,17 +8,24 @@
 
 import { existsSync, readFileSync, statSync, writeFileSync } from "fs";
 
-const [, , localFile, r2Key] = process.argv;
+const [, , localFile, r2Key, explicitContentType] = process.argv;
 if (!localFile || !r2Key) {
-	console.error("Usage: node worker-chunked-upload.mjs <localFile> <r2Key>");
+	console.error("Usage: node worker-chunked-upload.mjs <localFile> <r2Key> [contentType]");
 	process.exit(1);
 }
 
-const TOKEN = process.env.CLOUDFLARE_API_TOKEN || process.env.UPLOAD_TOKEN;
+const TOKEN = process.env.R2_UPLOAD_TOKEN || process.env.UPLOAD_TOKEN;
 if (!TOKEN) {
-	console.error("Missing CLOUDFLARE_API_TOKEN or UPLOAD_TOKEN environment variable");
+	console.error("Missing R2_UPLOAD_TOKEN or UPLOAD_TOKEN environment variable");
 	process.exit(1);
 }
+const CONTENT_TYPE =
+	explicitContentType ||
+	(r2Key.endsWith(".yml") || r2Key.endsWith(".yaml")
+		? "text/yaml; charset=utf-8"
+		: r2Key.endsWith(".exe")
+			? "application/vnd.microsoft.portable-executable"
+			: "application/octet-stream");
 const BASE_URL = process.env.WORKER_URL || "https://zhique.us.ci";
 const CHUNK_SIZE = 5 * 1024 * 1024; // 5 MB
 const PROGRESS_FILE = `${localFile}.upload-progress.json`;
@@ -54,6 +61,24 @@ async function main() {
 	const totalSize = stat.size;
 	const numParts = Math.ceil(totalSize / CHUNK_SIZE);
 
+	if (totalSize <= CHUNK_SIZE) {
+		console.log(
+			`[r2-put] Uploading ${localFile} (${totalSize} bytes) → ${r2Key} (${CONTENT_TYPE})`,
+		);
+		const putUrl = `${BASE_URL}/api/internal/r2-upload?action=put&key=${encodeURIComponent(r2Key)}`;
+		const res = await requestWithRetry(putUrl, {
+			method: "PUT",
+			headers: {
+				Authorization: `Bearer ${TOKEN}`,
+				"Content-Type": CONTENT_TYPE,
+			},
+			body: readFileSync(localFile),
+		});
+		if (!res.ok) throw new Error(`Put failed: ${JSON.stringify(res)}`);
+		console.log(`🎉 Upload Complete! Key=${res.key} ETag=${res.etag}`);
+		return;
+	}
+
 	console.log(`\n========================================`);
 	console.log(`🚀 ZhiQue R2 Resumable Chunked Upload`);
 	console.log(`File: ${localFile}`);
@@ -86,7 +111,7 @@ async function main() {
 			method: "POST",
 			headers: {
 				Authorization: `Bearer ${TOKEN}`,
-				"Content-Type": "application/vnd.microsoft.portable-executable",
+				"Content-Type": CONTENT_TYPE,
 			},
 		});
 		if (!createRes.ok || !createRes.uploadId) {

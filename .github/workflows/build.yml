@@ -149,30 +149,16 @@ jobs:
           fi
       - name: Sync release feed to Cloudflare R2
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: c20d1ce31a819c9b434e85d78938dd2b
+          R2_UPLOAD_TOKEN: ${{ secrets.R2_UPLOAD_TOKEN }}
         shell: bash
         run: |
-          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
-            echo "CLOUDFLARE_API_TOKEN not set; skipping R2 sync."
+          if [[ -z "$R2_UPLOAD_TOKEN" ]]; then
+            echo "R2_UPLOAD_TOKEN not set; skipping R2 sync."
             exit 0
           fi
-          for f in release-feed/*.exe; do
+          for f in release-feed/*.exe release-feed/*.blockmap release-feed/latest.yml; do
             [ -e "$f" ] || continue
             name=$(basename "$f")
-            echo "Uploading $name to R2 via chunked worker..."
+            echo "Uploading $name to R2 via Worker..."
             node scripts/worker-chunked-upload.mjs "$f" "$name"
-          done
-          for f in release-feed/latest.yml release-feed/*.blockmap; do
-            [ -e "$f" ] || continue
-            name=$(basename "$f")
-            enc_name=$(node -e "console.log(encodeURIComponent(process.argv[1]))" "$name")
-            ct="application/octet-stream"
-            if [[ "$name" == *.yml ]]; then ct="text/yaml; charset=utf-8"; fi
-            echo "Uploading $name to R2 bucket root..."
-            curl -fsSL -X PUT \
-              "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/r2/buckets/zhique-releases/objects/$enc_name" \
-              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              -H "Content-Type: $ct" \
-              --data-binary "@$f" >/dev/null
           done

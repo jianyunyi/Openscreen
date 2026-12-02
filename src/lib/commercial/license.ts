@@ -45,6 +45,71 @@ export const LICENSE_TRIAL_URL = `${COMMERCIAL_API_BASE_URL}/#contact`;
 
 const LICENSE_STORAGE_KEY = "zhique.commercial.license.v1";
 const AI_QUOTA_STORAGE_KEY = "zhique.commercial.aiQuota.v1";
+const MACHINE_ID_STORAGE_KEY = "zhique.commercial.machineId.v1";
+
+function getOrCreateMachineId(): string {
+	try {
+		const existing = globalThis.localStorage?.getItem?.(MACHINE_ID_STORAGE_KEY);
+		if (existing && existing.length >= 8) return existing;
+	} catch {
+		// ignore storage read error
+	}
+	const bytes = new Uint8Array(12);
+	if (globalThis.crypto?.getRandomValues) {
+		globalThis.crypto.getRandomValues(bytes);
+	}
+	const generated = `zq-${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+	try {
+		globalThis.localStorage?.setItem?.(MACHINE_ID_STORAGE_KEY, generated);
+	} catch {
+		// ignore storage write error
+	}
+	return generated;
+}
+
+async function verifyAndBindLicenseOnline(
+	licenseKey: string,
+): Promise<{ checked: boolean; valid: boolean; error?: string }> {
+	if (isVitestEnv || typeof globalThis.fetch !== "function") {
+		return { checked: false, valid: true };
+	}
+	try {
+		const machineId = getOrCreateMachineId();
+		const deviceName =
+			typeof navigator !== "undefined"
+				? String(navigator.platform || "desktop").slice(0, 64)
+				: "desktop";
+		const resp = await globalThis.fetch(`${COMMERCIAL_API_BASE_URL}/api/license/verify`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ licenseKey, machineId, deviceName }),
+			signal: AbortSignal.timeout(8000),
+		});
+		const data = (await resp.json().catch(() => null)) as {
+			ok?: boolean;
+			valid?: boolean;
+			error?: string;
+		} | null;
+		if (data && data.ok && data.valid === false) {
+			return {
+				checked: true,
+				valid: false,
+				error: data.error || "授权码云端核验未通过",
+			};
+		}
+		if (resp.status === 403) {
+			return {
+				checked: true,
+				valid: false,
+				error: data?.error || "该激活码已被吊销或超出设备上限",
+			};
+		}
+		return { checked: true, valid: true };
+	} catch {
+		// Offline fallback: Ed25519 offline signature remains valid when unreachable
+		return { checked: false, valid: true };
+	}
+}
 
 export type CommercialPlan = "free" | "pro" | "lifetime";
 
@@ -307,6 +372,10 @@ export const useCommercialStore = create<CommercialState>((set, get) => ({
 		if (!res.valid || !res.payload) {
 			return res;
 		}
+		const cloudCheck = await verifyAndBindLicenseOnline(normalized);
+		if (!cloudCheck.valid) {
+			return { valid: false, error: cloudCheck.error ?? "云端设备绑定校验未通过" };
+		}
 		try {
 			globalThis.localStorage?.setItem(
 				LICENSE_STORAGE_KEY,
@@ -323,6 +392,18 @@ export const useCommercialStore = create<CommercialState>((set, get) => ({
 		return res;
 	},
 	deactivateLicense: () => {
+		const currentKey = get().licenseKey;
+		if (currentKey && !isVitestEnv && typeof globalThis.fetch === "function") {
+			void globalThis
+				.fetch(`${COMMERCIAL_API_BASE_URL}/api/license/deactivate`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ licenseKey: currentKey, machineId: getOrCreateMachineId() }),
+				})
+				.catch(() => {
+					// Best-effort device unbind
+				});
+		}
 		try {
 			globalThis.localStorage?.removeItem(LICENSE_STORAGE_KEY);
 		} catch {}
@@ -378,14 +459,19 @@ export const useCommercialStore = create<CommercialState>((set, get) => ({
 	},
 }));
 
-// Re-verify persisted license asynchronously on boot so a tampered localStorage entry is evicted
+// Re-verify persisted license asynchronously on boot (offline Ed25519 + cloud revocation/device check)
 if (initialStored) {
-	void verifyLicenseKeyOffline(initialStored.key).then((res) => {
+	void verifyLicenseKeyOffline(initialStored.key).then(async (res) => {
 		if (!res.valid) {
 			useCommercialStore.getState().deactivateLicense();
-		} else {
-			syncLicenseKeyToMain(initialStored.key);
+			return;
 		}
+		const cloud = await verifyAndBindLicenseOnline(initialStored.key);
+		if (cloud.checked && !cloud.valid) {
+			useCommercialStore.getState().deactivateLicense();
+			return;
+		}
+		syncLicenseKeyToMain(initialStored.key);
 	});
 } else {
 	syncLicenseKeyToMain(null);
