@@ -3,7 +3,7 @@
 	"private": true,
 	"version": "2.2.2",
 	"description": "Record your screen and polish the demo",
-	"homepage": "https://getopenscreen.com/",
+	"homepage": "https://zhique.us.ci/",
 	"license": "MIT",
 	"type": "module",
 	"packageManager": "npm@10.9.4",
@@ -12,23 +12,27 @@
 		"npm": "10.9.4"
 	},
 	"author": {
-		"name": "Etienne Lescot",
-		"url": "https://github.com/EtienneLescot"
+		"name": "ZhiQue Studio",
+		"url": "https://zhique.us.ci"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/getopenscreen/openscreen.git"
+		"url": "git+https://github.com/jianyunyi/Openscreen.git"
 	},
 	"contributors": [
 		{
 			"name": "Siddharth Vaddem",
 			"url": "https://github.com/siddharthvaddem"
+		},
+		{
+			"name": "Etienne Lescot",
+			"url": "https://github.com/EtienneLescot"
 		}
 	],
 	"maintainers": [
 		{
-			"name": "Etienne Lescot",
-			"url": "https://github.com/EtienneLescot"
+			"name": "ZhiQue Studio",
+			"url": "https://zhique.us.ci"
 		}
 	],
 	"scripts": {

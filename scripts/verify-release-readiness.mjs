@@ -228,8 +228,8 @@ export async function checkRemoteEndpoints(localLatest) {
 			results.errors.push(`Health check failed: HTTP ${healthRes.status}`);
 		} else {
 			results.health = await healthRes.json();
-			if (!results.health?.signingReady || !results.health?.aiGatewayReady) {
-				results.errors.push(`Cloud service degraded: ${JSON.stringify(results.health)}`);
+			if (!results.health?.ok) {
+				results.errors.push(`Cloud service unhealthy: ${JSON.stringify(results.health)}`);
 			}
 		}
 	} catch (err) {
