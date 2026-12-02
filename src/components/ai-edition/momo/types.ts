@@ -33,6 +33,7 @@ export interface MomoVideoClip {
 	startSec: number;
 	durationSec: number;
 	thumbnail: string;
+	thumbnails?: string[];
 	videoUrl?: string;
 	styleId: string;
 	script: string;

@@ -88,6 +88,7 @@ import { MomoViewport } from "./momo/MomoViewport";
 import {
 	type DemoSnapshot,
 	exportDemoCanvasFrame,
+	extractVideoFilmstripFrames,
 	interpretMomoDirective,
 	probeBrowserMediaFile,
 } from "./momo/studioActions";
@@ -1591,6 +1592,43 @@ export function NewEditorShell() {
 			const doc = useProjectStore.getState().document;
 			if (!doc) return;
 			const playhead = useProjectStore.getState().currentTimeSec;
+			if (activeTrackType === "audio" && tl.selectedAudioTrackId) {
+				const targetPill = tl.audioTracks.find((a) => a.id === tl.selectedAudioTrackId);
+				const playheadMs = Math.round(playhead * 1000);
+				if (
+					targetPill &&
+					playheadMs > targetPill.startMs + 250 &&
+					playheadMs < targetPill.endMs - 250
+				) {
+					const offsetDeltaMs = playheadMs - targetPill.startMs;
+					const nextSecondId = createId("audio");
+					const nextFirst = {
+						...targetPill,
+						endMs: playheadMs,
+					};
+					const nextSecond = {
+						...targetPill,
+						id: nextSecondId,
+						trackId: nextSecondId,
+						startMs: playheadMs,
+						offsetMs: Math.max(0, (targetPill.offsetMs ?? 0) + offsetDeltaMs),
+					};
+					const remaining = doc.audioTracks.filter((t) => {
+						const gid = t.trackId ?? t.id;
+						return gid !== targetPill.id && t.id !== targetPill.id;
+					});
+					void saveDocument(
+						{ ...doc, audioTracks: [...remaining, nextFirst, nextSecond] },
+						{ history: true },
+					).then((saved) => {
+						if (saved) {
+							tl.selectAudioTrack(nextSecond.id);
+							toast.success("已在播放头位置分割音轨");
+						}
+					});
+					return;
+				}
+			}
 			const hit =
 				doc.timeline.clips.find(
 					(c) => playhead > c.timelineStartSec + 0.25 && playhead < c.timelineEndSec - 0.25,
@@ -1627,11 +1665,46 @@ export function NewEditorShell() {
 				{ ...doc, timeline: { ...doc.timeline, clips: nextClips } },
 				{ history: true },
 			).then((saved) => {
-				if (saved) toast.success("已在播放头位置分割片段");
+				if (saved) {
+					tl.selectClip(second.id);
+					toast.success("已在播放头位置分割片段");
+				}
 			});
 			return;
 		}
 		const curSec = demoTimeSecRef.current;
+		if (activeTrackType === "audio") {
+			const targetAudio =
+				demoAudioClips.find(
+					(a) => curSec > a.startSec + 0.4 && curSec < a.startSec + a.durationSec - 0.4,
+				) ?? demoAudioClips.find((a) => a.id === selectedDemoAudioId);
+			if (!targetAudio || targetAudio.durationSec < 1.2) {
+				toast.info("请选中长度大于 1.2s 的音频片段");
+				return;
+			}
+			pushDemoHistory();
+			const splitOffset =
+				curSec > targetAudio.startSec + 0.4 &&
+				curSec < targetAudio.startSec + targetAudio.durationSec - 0.4
+					? Number((curSec - targetAudio.startSec).toFixed(2))
+					: Number((targetAudio.durationSec / 2).toFixed(2));
+			const first: MomoAudioClip = { ...targetAudio, durationSec: splitOffset };
+			const second: MomoAudioClip = {
+				...targetAudio,
+				id: `a-${Date.now()}`,
+				title: `${targetAudio.title} (B)`,
+				startSec: Number((targetAudio.startSec + splitOffset + 0.1).toFixed(2)),
+				durationSec: Math.max(
+					0.5,
+					Number((targetAudio.durationSec - splitOffset - 0.1).toFixed(2)),
+				),
+			};
+			const idx = demoAudioClips.findIndex((a) => a.id === targetAudio.id);
+			setDemoAudioClips((prev) => [...prev.slice(0, idx), first, second, ...prev.slice(idx + 1)]);
+			setSelectedDemoAudioId(second.id);
+			toast.success("已分割选中音频片段");
+			return;
+		}
 		const target =
 			demoVideoClips.find(
 				(c) => curSec > c.startSec + 0.8 && curSec < c.startSec + c.durationSec - 0.8,
@@ -1659,8 +1732,11 @@ export function NewEditorShell() {
 		toast.success("已分割选中视频片段");
 	}, [
 		hasAsset,
-		tl.clipSelection,
+		activeTrackType,
+		tl,
 		saveDocument,
+		demoAudioClips,
+		selectedDemoAudioId,
 		demoVideoClips,
 		selectedDemoVideoId,
 		pushDemoHistory,
@@ -2117,24 +2193,57 @@ export function NewEditorShell() {
 		[demoTimeSec, pushDemoHistory],
 	);
 
+	const [filmstripFrames, setFilmstripFrames] = useState<Record<string, string[]>>({});
+	const filmstripInFlightRef = useRef<Set<string>>(new Set());
+
+	useEffect(() => {
+		if (!hasAsset || clips.length === 0 || videoSources.length === 0) return;
+		let cancelled = false;
+
+		const run = async () => {
+			for (const c of clips) {
+				if (cancelled) break;
+				const endSec =
+					c.sourceEndSec ?? c.sourceStartSec + Math.max(0.5, c.timelineEndSec - c.timelineStartSec);
+				const cacheKey = `${c.id}:${c.assetId}:${c.sourceStartSec.toFixed(1)}:${endSec.toFixed(1)}`;
+				if (filmstripFrames[cacheKey] || filmstripInFlightRef.current.has(cacheKey)) continue;
+				const src = videoSources.find((v) => v.id === c.assetId)?.src ?? videoSources[0]?.src;
+				if (!src) continue;
+				filmstripInFlightRef.current.add(cacheKey);
+				const frames = await extractVideoFilmstripFrames(src, c.sourceStartSec, endSec, 4);
+				filmstripInFlightRef.current.delete(cacheKey);
+				if (!cancelled && frames.length > 0) {
+					setFilmstripFrames((prev) => ({ ...prev, [cacheKey]: frames }));
+				}
+			}
+		};
+
+		void run();
+		return () => {
+			cancelled = true;
+		};
+	}, [hasAsset, clips, videoSources, filmstripFrames]);
+
 	// Map real Openscreen project data into MOMO timeline tracks when an asset is loaded
 	const mappedRealVideoClips: MomoVideoClip[] = useMemo(
 		() =>
-			clips.map((c, idx) => ({
-				id: c.id,
-				title: `片段 ${idx + 1}`,
-				startSec: c.timelineStartSec,
-				durationSec: Math.max(0.5, c.timelineEndSec - c.timelineStartSec),
-				thumbnail:
-					idx % 3 === 0
-						? MOMO_ASSETS.knittedMeadow
-						: idx % 3 === 1
-							? MOMO_ASSETS.knittedHero
-							: MOMO_ASSETS.knittedTwilight,
-				styleId: selectedStyleId,
-				script: "",
-			})),
-		[clips, selectedStyleId],
+			clips.map((c, idx) => {
+				const endSec =
+					c.sourceEndSec ?? c.sourceStartSec + Math.max(0.5, c.timelineEndSec - c.timelineStartSec);
+				const cacheKey = `${c.id}:${c.assetId}:${c.sourceStartSec.toFixed(1)}:${endSec.toFixed(1)}`;
+				const frames = filmstripFrames[cacheKey];
+				return {
+					id: c.id,
+					title: `片段 ${idx + 1}`,
+					startSec: c.timelineStartSec,
+					durationSec: Math.max(0.5, c.timelineEndSec - c.timelineStartSec),
+					thumbnail: frames?.[0] ?? "",
+					thumbnails: frames,
+					styleId: selectedStyleId,
+					script: "",
+				};
+			}),
+		[clips, filmstripFrames, selectedStyleId],
 	);
 
 	const mappedRealAudioClips: MomoAudioClip[] = useMemo(
@@ -2397,6 +2506,9 @@ export function NewEditorShell() {
 										void updateEditorSettings({ backgroundBlur: flt.backgroundBlur });
 									}
 								}}
+								previewThumbnail={
+									hasAsset ? mappedRealVideoClips[0]?.thumbnail || undefined : undefined
+								}
 							/>
 
 							<MomoViewport
@@ -2488,6 +2600,7 @@ export function NewEditorShell() {
 									onSubmitPrompt={() => {
 										const text = draftScript.trim();
 										if (!text) {
+											setPromptMode("ai");
 											setChatOpen(true);
 											return;
 										}
@@ -2507,7 +2620,16 @@ export function NewEditorShell() {
 											else if (parsed.action === "record") handleModeChange("rec");
 											else if (parsed.summary) toast.success(parsed.summary);
 										}
+										if (!hasProject) {
+											if (!parsed) {
+												toast.info("请先录制或导入一段视频，再向 AI 导演发送剪辑指令");
+											}
+											setDraftScript("");
+											return;
+										}
 										useChatPromptBus.getState().submit(text);
+										setPromptMode("ai");
+										setChatOpen(true);
 										setDraftScript("");
 									}}
 									onInsertSample={() => {
@@ -2663,6 +2785,27 @@ export function NewEditorShell() {
 								}
 								setDemoAudioClips((prev) =>
 									prev.map((a) => (a.id === id ? { ...a, startSec: nextStartSec } : a)),
+								);
+							}}
+							onTrimAudio={(id, nextStartSec, nextDurationSec) => {
+								if (hasAsset) {
+									const pill = tl.audioTracks.find((a) => a.id === id);
+									if (!pill) return;
+									const deltaStartMs = Math.round(nextStartSec * 1000) - pill.startMs;
+									const nextOffsetMs = Math.max(0, (pill.offsetMs ?? 0) + deltaStartMs);
+									void tl.placeAudioTrack(id, {
+										startMs: Math.round(nextStartSec * 1000),
+										endMs: Math.round((nextStartSec + nextDurationSec) * 1000),
+										offsetMs: nextOffsetMs,
+									});
+									return;
+								}
+								setDemoAudioClips((prev) =>
+									prev.map((a) =>
+										a.id === id
+											? { ...a, startSec: nextStartSec, durationSec: nextDurationSec }
+											: a,
+									),
 								);
 							}}
 							onMoveOverlay={(id, nextStartSec) => {

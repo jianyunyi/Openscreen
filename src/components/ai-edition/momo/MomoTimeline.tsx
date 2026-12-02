@@ -42,6 +42,7 @@ interface MomoTimelineProps {
 	onMoveVideo?: (id: string, nextStartSec: number) => void;
 	onTrimVideo?: (id: string, nextStartSec: number, nextDurationSec: number) => void;
 	onMoveAudio?: (id: string, nextStartSec: number) => void;
+	onTrimAudio?: (id: string, nextStartSec: number, nextDurationSec: number) => void;
 	onMoveOverlay?: (id: string, nextStartSec: number) => void;
 	onEditOverlay?: (id: string) => void;
 	currentTime: number;
@@ -125,6 +126,7 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 		onMoveVideo,
 		onTrimVideo,
 		onMoveAudio,
+		onTrimAudio,
 		onMoveOverlay,
 		onEditOverlay,
 		currentTime,
@@ -157,6 +159,12 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 		const laneRef = useRef<HTMLDivElement>(null);
 		const menuRef = useRef<HTMLDivElement>(null);
 		const draggingRef = useRef(false);
+		const [dragPreview, setDragPreview] = useState<{
+			kind: "video" | "audio" | "overlay";
+			id: string;
+			startSec: number;
+			durationSec: number;
+		} | null>(null);
 		const [contextMenu, setContextMenu] = useState<{
 			x: number;
 			y: number;
@@ -197,10 +205,12 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 		const startItemDrag = useCallback(
 			(
 				e: React.PointerEvent,
+				kind: "video" | "audio" | "overlay",
+				id: string,
 				originStartSec: number,
 				originDurationSec: number,
 				mode: "move" | "trim-left" | "trim-right",
-				onUpdate: (nextStartSec: number, nextDurationSec: number) => void,
+				onCommit: (nextStartSec: number, nextDurationSec: number) => void,
 			) => {
 				e.stopPropagation();
 				const rect = laneRef.current?.getBoundingClientRect();
@@ -208,31 +218,46 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 				const startClientX = e.clientX;
 				const safeMaxLocal = Math.max(1, maxSeconds);
 				const pxToSec = (dx: number) => (dx / rect.width) * safeMaxLocal;
+				const minDur = 0.3;
+				let latestStart = originStartSec;
+				let latestDur = originDurationSec;
+				let moved = false;
 
 				const onMove = (ev: PointerEvent) => {
 					const dSec = pxToSec(ev.clientX - startClientX);
+					if (Math.abs(ev.clientX - startClientX) > 2) moved = true;
 					if (mode === "move") {
 						const clamped = Math.max(
 							0,
-							Math.min(safeMaxLocal - originDurationSec, originStartSec + dSec),
+							Math.min(Math.max(0, safeMaxLocal - originDurationSec), originStartSec + dSec),
 						);
-						onUpdate(Number(clamped.toFixed(2)), originDurationSec);
+						latestStart = Number(clamped.toFixed(2));
+						latestDur = originDurationSec;
 					} else if (mode === "trim-left") {
-						const maxShift = originDurationSec - 1;
+						const maxShift = Math.max(0, originDurationSec - minDur);
 						const shift = Math.max(-originStartSec, Math.min(maxShift, dSec));
-						onUpdate(
-							Number((originStartSec + shift).toFixed(2)),
-							Number((originDurationSec - shift).toFixed(2)),
-						);
+						latestStart = Number((originStartSec + shift).toFixed(2));
+						latestDur = Number((originDurationSec - shift).toFixed(2));
 					} else {
-						const maxDur = safeMaxLocal - originStartSec;
-						const nextDur = Math.max(1, Math.min(maxDur, originDurationSec + dSec));
-						onUpdate(originStartSec, Number(nextDur.toFixed(2)));
+						const maxDur = Math.max(safeMaxLocal - originStartSec, originDurationSec + 10);
+						latestStart = originStartSec;
+						latestDur = Number(
+							Math.max(minDur, Math.min(maxDur, originDurationSec + dSec)).toFixed(2),
+						);
 					}
+					setDragPreview({ kind, id, startSec: latestStart, durationSec: latestDur });
 				};
 				const onUp = () => {
 					window.removeEventListener("pointermove", onMove);
 					window.removeEventListener("pointerup", onUp);
+					setDragPreview(null);
+					if (
+						moved &&
+						(Math.abs(latestStart - originStartSec) >= 0.03 ||
+							Math.abs(latestDur - originDurationSec) >= 0.03)
+					) {
+						onCommit(latestStart, latestDur);
+					}
 				};
 				window.addEventListener("pointermove", onMove);
 				window.addEventListener("pointerup", onUp);
@@ -482,18 +507,36 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 								<div className="absolute inset-x-0 top-1/2 h-px bg-white/[0.05] pointer-events-none" />
 								{videoClips.map((clip) => {
 									const isSelected = clip.id === selectedVideoId && activeTrackType === "video";
+									const preview =
+										dragPreview?.kind === "video" && dragPreview.id === clip.id
+											? dragPreview
+											: null;
+									const displayStartSec = preview ? preview.startSec : clip.startSec;
+									const displayDurationSec = preview ? preview.durationSec : clip.durationSec;
+									const stripFrames =
+										clip.thumbnails && clip.thumbnails.length > 0
+											? clip.thumbnails
+											: clip.thumbnail
+												? [clip.thumbnail, clip.thumbnail, clip.thumbnail]
+												: [];
 									return (
 										<motion.div
-											layout
+											layout={!preview}
 											transition={{ type: "spring", stiffness: 420, damping: 34 }}
 											key={clip.id}
 											data-no-scrub="true"
 											onPointerDown={(e) => {
-												if ((e.target as HTMLElement).dataset.trimHandle) return;
+												if ((e.target as HTMLElement).closest("[data-trim-handle]")) return;
 												onSelectVideo(clip.id);
 												if (onMoveVideo) {
-													startItemDrag(e, clip.startSec, clip.durationSec, "move", (nextStart) =>
-														onMoveVideo(clip.id, nextStart),
+													startItemDrag(
+														e,
+														"video",
+														clip.id,
+														clip.startSec,
+														clip.durationSec,
+														"move",
+														(nextStart) => onMoveVideo(clip.id, nextStart),
 													);
 												}
 											}}
@@ -506,10 +549,12 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 												openContextMenu(e, "video");
 											}}
 											style={{
-												left: pct(clip.startSec),
-												width: pct(clip.durationSec),
+												left: pct(displayStartSec),
+												width: pct(displayDurationSec),
 											}}
-											className={`group absolute top-0 bottom-0 rounded-[11px] overflow-hidden cursor-grab active:cursor-grabbing transition-all duration-150 ${
+											className={`group absolute top-0 bottom-0 rounded-[11px] overflow-hidden cursor-grab active:cursor-grabbing ${
+												preview ? "" : "transition-all duration-150"
+											} ${
 												isSelected
 													? "ring-[1.75px] ring-[#B9E2FA] shadow-[0_0_16px_rgba(185,226,250,0.22)] z-10"
 													: clip.id === selectedVideoId
@@ -517,26 +562,23 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 														: "ring-1 ring-white/[0.1] opacity-85 hover:opacity-100 hover:ring-white/30"
 											}`}
 										>
-											<div className="w-full h-full grid grid-cols-3 pointer-events-none">
-												<ResilientImage
-													src={clip.thumbnail}
-													alt={clip.title}
-													priority
-													className="w-full h-full object-cover"
-												/>
-												<ResilientImage
-													src={clip.thumbnail}
-													alt=""
-													priority
-													className="w-full h-full object-cover scale-105"
-												/>
-												<ResilientImage
-													src={clip.thumbnail}
-													alt=""
-													priority
-													className="w-full h-full object-cover"
-												/>
-											</div>
+											{stripFrames.length > 0 ? (
+												<div className="w-full h-full grid grid-flow-col auto-cols-fr pointer-events-none">
+													{stripFrames.map((src, frameIdx) => (
+														<ResilientImage
+															key={`${clip.id}-f-${frameIdx}`}
+															src={src}
+															alt={frameIdx === 0 ? clip.title : ""}
+															priority
+															className="w-full h-full object-cover"
+														/>
+													))}
+												</div>
+											) : (
+												<div className="w-full h-full bg-[#191B20] flex items-center px-2.5 pointer-events-none">
+													<span className="text-[11px] text-[#9A9EA6] truncate">{clip.title}</span>
+												</div>
+											)}
 
 											{isSelected && (
 												<>
@@ -546,6 +588,8 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 															if (!onTrimVideo) return;
 															startItemDrag(
 																e,
+																"video",
+																clip.id,
 																clip.startSec,
 																clip.durationSec,
 																"trim-left",
@@ -563,13 +607,15 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 															if (!onTrimVideo) return;
 															startItemDrag(
 																e,
+																"video",
+																clip.id,
 																clip.startSec,
 																clip.durationSec,
 																"trim-right",
 																(ns, nd) => onTrimVideo(clip.id, ns, nd),
 															);
 														}}
-														title="拖拽裁剪出点"
+														title="拖拽裁剪或拉长出点"
 														className="cursor-ew-resize absolute right-0 top-0 bottom-0 w-2.5 flex items-center justify-center z-20"
 													>
 														<span className="w-[2.5px] h-[calc(100%-10px)] rounded-full bg-[#B9E2FA]" />
@@ -586,15 +632,26 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 								<div className="absolute inset-x-0 top-1/2 h-px bg-white/[0.05] pointer-events-none" />
 								{audioClips.map((aud) => {
 									const isSelected = aud.id === selectedAudioId && activeTrackType === "audio";
+									const preview =
+										dragPreview?.kind === "audio" && dragPreview.id === aud.id ? dragPreview : null;
+									const displayStartSec = preview ? preview.startSec : aud.startSec;
+									const displayDurationSec = preview ? preview.durationSec : aud.durationSec;
 									return (
 										<div
 											key={aud.id}
 											data-no-scrub="true"
 											onPointerDown={(e) => {
+												if ((e.target as HTMLElement).closest("[data-trim-handle]")) return;
 												onSelectAudio(aud.id);
 												if (onMoveAudio) {
-													startItemDrag(e, aud.startSec, aud.durationSec, "move", (nextStart) =>
-														onMoveAudio(aud.id, nextStart),
+													startItemDrag(
+														e,
+														"audio",
+														aud.id,
+														aud.startSec,
+														aud.durationSec,
+														"move",
+														(nextStart) => onMoveAudio(aud.id, nextStart),
 													);
 												}
 											}}
@@ -607,10 +664,12 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 												openContextMenu(e, "audio");
 											}}
 											style={{
-												left: pct(aud.startSec),
-												width: pct(aud.durationSec),
+												left: pct(displayStartSec),
+												width: pct(displayDurationSec),
 											}}
-											className={`absolute top-0 bottom-0 rounded-[11px] px-2 overflow-hidden cursor-grab active:cursor-grabbing transition-all duration-150 flex items-center ${
+											className={`group absolute top-0 bottom-0 rounded-[11px] px-2 overflow-hidden cursor-grab active:cursor-grabbing ${
+												preview ? "" : "transition-all duration-150"
+											} flex items-center ${
 												isSelected
 													? "bg-[#191B1F] border-[1.5px] border-[#B9E2FA] z-10"
 													: aud.id === selectedAudioId
@@ -622,6 +681,46 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 												seed={aud.waveSeed}
 												active={isSelected || aud.id === selectedAudioId}
 											/>
+											{isSelected && onTrimAudio && (
+												<>
+													<span
+														data-trim-handle="left"
+														onPointerDown={(e) => {
+															startItemDrag(
+																e,
+																"audio",
+																aud.id,
+																aud.startSec,
+																aud.durationSec,
+																"trim-left",
+																(ns, nd) => onTrimAudio(aud.id, ns, nd),
+															);
+														}}
+														title="拖拽裁剪音频入点"
+														className="cursor-ew-resize absolute left-0 top-0 bottom-0 w-2.5 flex items-center justify-center z-20"
+													>
+														<span className="w-[2.5px] h-[calc(100%-10px)] rounded-full bg-[#B9E2FA]" />
+													</span>
+													<span
+														data-trim-handle="right"
+														onPointerDown={(e) => {
+															startItemDrag(
+																e,
+																"audio",
+																aud.id,
+																aud.startSec,
+																aud.durationSec,
+																"trim-right",
+																(ns, nd) => onTrimAudio(aud.id, ns, nd),
+															);
+														}}
+														title="拖拽裁剪或拉长音频出点"
+														className="cursor-ew-resize absolute right-0 top-0 bottom-0 w-2.5 flex items-center justify-center z-20"
+													>
+														<span className="w-[2.5px] h-[calc(100%-10px)] rounded-full bg-[#B9E2FA]" />
+													</span>
+												</>
+											)}
 										</div>
 									);
 								})}
@@ -632,6 +731,12 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 								<div className="absolute inset-x-0 top-1/2 h-px bg-white/[0.05] pointer-events-none" />
 								{overlayClips.map((ov) => {
 									const isSelected = ov.id === selectedOverlayId && activeTrackType === "overlay";
+									const preview =
+										dragPreview?.kind === "overlay" && dragPreview.id === ov.id
+											? dragPreview
+											: null;
+									const displayStartSec = preview ? preview.startSec : ov.startSec;
+									const displayDurationSec = preview ? preview.durationSec : ov.durationSec;
 									return (
 										<button
 											key={ov.id}
@@ -640,8 +745,14 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 											onPointerDown={(e) => {
 												onSelectOverlay(ov.id);
 												if (onMoveOverlay) {
-													startItemDrag(e, ov.startSec, ov.durationSec, "move", (nextStart) =>
-														onMoveOverlay(ov.id, nextStart),
+													startItemDrag(
+														e,
+														"overlay",
+														ov.id,
+														ov.startSec,
+														ov.durationSec,
+														"move",
+														(nextStart) => onMoveOverlay(ov.id, nextStart),
 													);
 												}
 											}}
@@ -658,8 +769,8 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 												openContextMenu(e, "overlay");
 											}}
 											style={{
-												left: pct(ov.startSec),
-												width: pct(ov.durationSec),
+												left: pct(displayStartSec),
+												width: pct(displayDurationSec),
 											}}
 											className={`momo-btn absolute top-0 bottom-0 rounded-[11px] px-2 flex items-center gap-2 overflow-hidden text-left transition-all cursor-grab active:cursor-grabbing ${
 												isSelected

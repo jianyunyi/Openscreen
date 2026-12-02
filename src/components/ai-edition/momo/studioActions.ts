@@ -81,6 +81,107 @@ export async function probeBrowserMediaFile(
 	});
 }
 
+/**
+ * Extract evenly-spaced real filmstrip thumbnails from a video source within [startSec, endSec].
+ * Returns an empty array if decoding fails or runs in a headless environment without video support.
+ */
+export async function extractVideoFilmstripFrames(
+	videoSrc: string,
+	startSec: number,
+	endSec: number,
+	count = 4,
+): Promise<string[]> {
+	if (!videoSrc || typeof document === "undefined" || count <= 0) return [];
+	return new Promise<string[]>((resolve) => {
+		const video = document.createElement("video");
+		video.preload = "auto";
+		video.muted = true;
+		video.playsInline = true;
+
+		let settled = false;
+		let timeoutId: number | undefined;
+
+		const cleanup = () => {
+			if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+			video.onloadeddata = null;
+			video.onseeked = null;
+			video.onerror = null;
+			try {
+				video.removeAttribute("src");
+				video.load();
+			} catch {
+				// ignore cleanup failure
+			}
+		};
+
+		const done = (frames: string[]) => {
+			if (settled) return;
+			settled = true;
+			cleanup();
+			resolve(frames);
+		};
+
+		timeoutId = window.setTimeout(() => done([]), 6000);
+
+		const frames: string[] = [];
+		let targets: number[] = [];
+		let step = 0;
+
+		const captureCurrentFrame = () => {
+			try {
+				const w = video.videoWidth || 320;
+				const h = video.videoHeight || 180;
+				const targetW = 160;
+				const targetH = Math.max(48, Math.round((targetW * h) / Math.max(1, w)));
+				const canvas = document.createElement("canvas");
+				canvas.width = targetW;
+				canvas.height = targetH;
+				const ctx = canvas.getContext("2d");
+				if (ctx) {
+					ctx.drawImage(video, 0, 0, targetW, targetH);
+					frames.push(canvas.toDataURL("image/jpeg", 0.72));
+				}
+			} catch {
+				// ignore canvas taint or decode errors
+			}
+		};
+
+		const seekNext = () => {
+			if (step >= targets.length) {
+				done(frames);
+				return;
+			}
+			try {
+				video.currentTime = targets[step];
+			} catch {
+				done(frames);
+			}
+		};
+
+		video.onloadeddata = () => {
+			const mediaDur =
+				Number.isFinite(video.duration) && video.duration > 0 ? video.duration : endSec;
+			const safeStart = Math.max(0, Math.min(startSec, Math.max(0, mediaDur - 0.1)));
+			const safeEnd = Math.max(safeStart + 0.1, Math.min(endSec, mediaDur));
+			const span = safeEnd - safeStart;
+			targets = Array.from({ length: count }, (_, i) =>
+				Number((safeStart + (span * (i + 0.5)) / count).toFixed(3)),
+			);
+			step = 0;
+			seekNext();
+		};
+
+		video.onseeked = () => {
+			captureCurrentFrame();
+			step += 1;
+			seekNext();
+		};
+
+		video.onerror = () => done([]);
+		video.src = videoSrc;
+	});
+}
+
 /** Render the active showcase/browser frame with applied filters & caption and download as PNG. */
 export async function exportDemoCanvasFrame(params: {
 	sourceUrl: string;

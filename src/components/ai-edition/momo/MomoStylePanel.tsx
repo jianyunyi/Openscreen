@@ -9,10 +9,11 @@ interface MomoStylePanelProps {
 	onSelectStyle: (styleId: string) => void;
 	selectedFilterId: string;
 	onSelectFilter: (filterId: string) => void;
+	previewThumbnail?: string;
 }
 
 export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
-	({ selectedStyleId, onSelectStyle, selectedFilterId, onSelectFilter }) => {
+	({ selectedStyleId, onSelectStyle, selectedFilterId, onSelectFilter, previewThumbnail }) => {
 		const [searchQuery, setSearchQuery] = useState("");
 		const q = searchQuery.trim().toLowerCase();
 
@@ -114,7 +115,7 @@ export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
 									}`}
 								>
 									<ResilientImage
-										src={MOMO_ASSETS.knittedHero}
+										src={previewThumbnail || MOMO_ASSETS.knittedHero}
 										alt={filter.label}
 										style={{ filter: filter.thumbFilter }}
 										className="w-full h-full object-cover group-hover:scale-[1.08] transition-transform duration-300 ease-out"
