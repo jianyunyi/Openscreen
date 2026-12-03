@@ -360,7 +360,7 @@ export function ExportDialog({ open, onClose, document, initialQuality }: Export
 			return;
 		}
 
-		const safeName = (document.project.title || "纸雀")
+		const safeName = (document.project.title || "ZhiQue")
 			.replace(/[^a-z0-9-_]+/gi, "_")
 			.replace(/^_+|_+$/g, "")
 			.slice(0, 60);
@@ -418,7 +418,7 @@ export function ExportDialog({ open, onClose, document, initialQuality }: Export
 			//
 			// It has to count SPEED-ADJUSTED frames, not source seconds: a clip under a 1.25x
 			// region emits 80% of `duration * fps`, which is where the "frozen at ~80%" of
-			// 纸雀#371 came from — the bar climbed to 80% and the export finished
+			// OpenScreen#371 (upstream) came from — the bar climbed to 80% and the export finished
 			// there. `outputFrameCount` mirrors the compositor's own span arithmetic.
 			const sceneDesc = buildSceneDescription(document);
 			const totalFrames = outputFrameCount(clips, sceneDesc.speedRegions, outFps);
