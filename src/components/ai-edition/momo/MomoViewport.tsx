@@ -1,6 +1,7 @@
 import { Circle, Film, FolderOpen, Pause, Play } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import React, { useEffect, useMemo, useRef } from "react";
+import { wallpaperStyle } from "@/lib/wallpaper";
 import { ResilientImage } from "./ResilientImage";
 import { FILTER_OPTIONS, STYLE_OPTIONS } from "./studioData";
 import type { AspectFormat, MomoVideoClip } from "./types";
@@ -16,6 +17,7 @@ interface MomoViewportProps {
 	format: AspectFormat;
 	selectedStyleId: string;
 	selectedFilterId: string;
+	wallpaper?: string;
 	activeOverlayEffect: "none" | "text" | "blur" | "bright-summer";
 	textCaption: string;
 	showTextCaption: boolean;
@@ -37,6 +39,7 @@ export const MomoViewport: React.FC<MomoViewportProps> = React.memo(
 		format,
 		selectedStyleId,
 		selectedFilterId,
+		wallpaper,
 		activeOverlayEffect,
 		textCaption,
 		showTextCaption,
@@ -137,6 +140,7 @@ export const MomoViewport: React.FC<MomoViewportProps> = React.memo(
 				<motion.div
 					layout
 					transition={{ type: "spring", stiffness: 320, damping: 32 }}
+					style={wallpaper ? wallpaperStyle(wallpaper) : undefined}
 					className={`relative rounded-[24px] overflow-hidden bg-[#101215] select-none ${containerSizing}`}
 				>
 					<AnimatePresence mode="sync">

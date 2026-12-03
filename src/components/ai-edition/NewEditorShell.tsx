@@ -292,6 +292,13 @@ export function NewEditorShell() {
 	const [bookmarkedTimes, setBookmarkedTimes] = useState<number[]>([29]);
 	const [selectedStyleId, setSelectedStyleId] = useState("origami-frame");
 	const [selectedFilterId, setSelectedFilterId] = useState("soft-blur");
+	const [customCoverWallpaper, setCustomCoverWallpaper] = useState<string>(() => {
+		try {
+			return globalThis.localStorage?.getItem?.("zhique.customCoverWallpaper.v1") || "#0F1115";
+		} catch {
+			return "#0F1115";
+		}
+	});
 	const [promptMode, setPromptMode] = useState<GenerationMode>("video");
 	const [draftScript, setDraftScript] = useState("");
 	const [aspectFormat, setAspectFormat] = useState<AspectFormat>("4:3");
@@ -2507,10 +2514,23 @@ export function NewEditorShell() {
 								previewThumbnail={
 									hasAsset ? mappedRealVideoClips[0]?.thumbnail || undefined : undefined
 								}
+								wallpaper={hasProject ? editorSettings.wallpaper : customCoverWallpaper}
+								onChangeWallpaper={(next) => {
+									setCustomCoverWallpaper(next);
+									try {
+										globalThis.localStorage?.setItem?.("zhique.customCoverWallpaper.v1", next);
+									} catch {
+										// ignore storage write errors
+									}
+									if (hasProject) {
+										void updateEditorSettings({ wallpaper: next });
+									}
+								}}
 							/>
 
 							<MomoViewport
 								hasRealPreview={Boolean(hasProject && hasAsset && videoSources.length > 0)}
+								wallpaper={hasProject ? editorSettings.wallpaper : customCoverWallpaper}
 								realPreviewNode={
 									<Preview
 										hasProject={hasProject}

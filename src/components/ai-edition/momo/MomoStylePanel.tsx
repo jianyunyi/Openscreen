@@ -1,6 +1,9 @@
-import { Check, Search } from "lucide-react";
+import { Check, ImagePlus, Search, X } from "lucide-react";
 import { motion } from "motion/react";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { wallpaperStyle } from "@/lib/wallpaper";
+import { isSupportedBackgroundImage } from "../RightPanes";
 import { ResilientImage } from "./ResilientImage";
 import { FILTER_OPTIONS, MOMO_ASSETS, STYLE_OPTIONS } from "./studioData";
 
@@ -10,11 +13,22 @@ interface MomoStylePanelProps {
 	selectedFilterId: string;
 	onSelectFilter: (filterId: string) => void;
 	previewThumbnail?: string;
+	wallpaper?: string;
+	onChangeWallpaper?: (wallpaper: string) => void;
 }
 
 export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
-	({ selectedStyleId, onSelectStyle, selectedFilterId, onSelectFilter, previewThumbnail }) => {
+	({
+		selectedStyleId,
+		onSelectStyle,
+		selectedFilterId,
+		onSelectFilter,
+		previewThumbnail,
+		wallpaper = "#0F1115",
+		onChangeWallpaper,
+	}) => {
 		const [searchQuery, setSearchQuery] = useState("");
+		const coverInputRef = useRef<HTMLInputElement | null>(null);
 		const q = searchQuery.trim().toLowerCase();
 
 		const filteredStyles = useMemo(
@@ -143,6 +157,70 @@ export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
 						})}
 					</div>
 				</div>
+
+				{/* Custom Cover Background Upload Section */}
+				{onChangeWallpaper && (
+					<div className="flex flex-col gap-2 pt-1 border-t border-white/[0.06]">
+						<div className="flex items-center justify-between px-1">
+							<h2 className="text-[13px] font-medium text-[#ECEFF2]">自定义封面背景</h2>
+							{wallpaper && wallpaper !== "#0F1115" && wallpaper !== "#000000" && (
+								<button
+									type="button"
+									onClick={() => onChangeWallpaper("#0F1115")}
+									title="清除背景图，使用纯黑底色"
+									className="text-[11px] text-[#9A9EA6] hover:text-white flex items-center gap-0.5"
+								>
+									<X className="w-3 h-3" />
+									<span>纯黑</span>
+								</button>
+							)}
+						</div>
+
+						<div className="flex items-center gap-2">
+							<div
+								aria-label="当前封面背景预览"
+								style={wallpaperStyle(wallpaper)}
+								className="w-12 h-9 rounded-[10px] border border-white/[0.1] bg-[#101215] shrink-0 overflow-hidden"
+							/>
+							<button
+								type="button"
+								onClick={() => coverInputRef.current?.click()}
+								className="momo-btn flex-1 h-9 rounded-[12px] bg-[#24262B] hover:bg-[#2F3238] border border-white/[0.08] text-[12px] font-medium text-[#ECEFF2] flex items-center justify-center gap-1.5"
+							>
+								<ImagePlus className="w-3.5 h-3.5 text-[#B9E2FA]" />
+								<span>上传封面图</span>
+							</button>
+						</div>
+
+						<input
+							ref={coverInputRef}
+							type="file"
+							accept="image/png,image/jpeg,image/webp,image/gif"
+							className="hidden"
+							onChange={(e) => {
+								const file = e.target.files?.[0];
+								e.target.value = "";
+								if (!file) return;
+								if (!isSupportedBackgroundImage(file.type, file.name)) {
+									toast.error("请选择 PNG、JPG、WebP 或 GIF 图片作为封面背景");
+									return;
+								}
+								const reader = new FileReader();
+								reader.onload = () => {
+									const dataUrl = typeof reader.result === "string" ? reader.result : "";
+									if (!dataUrl) {
+										toast.error("封面图片读取失败，请重试");
+										return;
+									}
+									onChangeWallpaper(dataUrl);
+									toast.success("已将上传封面设为画布背景图");
+								};
+								reader.onerror = () => toast.error("封面图片读取失败，请重试");
+								reader.readAsDataURL(file);
+							}}
+						/>
+					</div>
+				)}
 			</aside>
 		);
 	},
