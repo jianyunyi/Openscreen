@@ -1,7 +1,7 @@
 {
 	"name": "openscreen",
 	"private": true,
-	"version": "2.2.3",
+	"version": "2.2.4",
 	"description": "Record your screen and polish the demo",
 	"homepage": "https://zhique.us.ci/",
 	"license": "MIT",
