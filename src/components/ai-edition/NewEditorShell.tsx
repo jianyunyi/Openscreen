@@ -1591,6 +1591,8 @@ export function NewEditorShell() {
 		if (hasAsset) {
 			const doc = useProjectStore.getState().document;
 			if (!doc) return;
+			let nextSplitDoc: AxcutDocument | null = null;
+			let onSplitSaved: (() => void) | null = null;
 			const playhead = useProjectStore.getState().currentTimeSec;
 			if (activeTrackType === "audio" && tl.selectedAudioTrackId) {
 				const targetPill = tl.audioTracks.find((a) => a.id === tl.selectedAudioTrackId);
@@ -1617,58 +1619,54 @@ export function NewEditorShell() {
 						const gid = t.trackId ?? t.id;
 						return gid !== targetPill.id && t.id !== targetPill.id;
 					});
-					void saveDocument(
-						{ ...doc, audioTracks: [...remaining, nextFirst, nextSecond] },
-						{ history: true },
-					).then((saved) => {
-						if (saved) {
-							tl.selectAudioTrack(nextSecond.id);
-							toast.success("已在播放头位置分割音轨");
-						}
-					});
+					nextSplitDoc = { ...doc, audioTracks: [...remaining, nextFirst, nextSecond] };
+					onSplitSaved = () => {
+						tl.selectAudioTrack(nextSecond.id);
+						toast.success("已在播放头位置分割音轨");
+					};
+				}
+			}
+			if (!nextSplitDoc) {
+				const hit =
+					doc.timeline.clips.find(
+						(c) => playhead > c.timelineStartSec + 0.25 && playhead < c.timelineEndSec - 0.25,
+					) ?? doc.timeline.clips.find((c) => c.id === tl.clipSelection);
+				if (!hit) {
+					toast.info("请将播放头移动至片段内部后再分割");
 					return;
 				}
-			}
-			const hit =
-				doc.timeline.clips.find(
-					(c) => playhead > c.timelineStartSec + 0.25 && playhead < c.timelineEndSec - 0.25,
-				) ?? doc.timeline.clips.find((c) => c.id === tl.clipSelection);
-			if (!hit) {
-				toast.info("请将播放头移动至片段内部后再分割");
-				return;
-			}
-			const hitDuration = hit.timelineEndSec - hit.timelineStartSec;
-			if (hitDuration < 0.6) {
-				toast.info("片段过短，无法继续分割");
-				return;
-			}
-			const localOffset =
-				playhead > hit.timelineStartSec + 0.25 && playhead < hit.timelineEndSec - 0.25
-					? playhead - hit.timelineStartSec
-					: hitDuration / 2;
-			const splitSourceSec = hit.sourceStartSec + localOffset;
-			const first: AxcutClip = {
-				...hit,
-				sourceEndSec: splitSourceSec,
-				timelineEndSec: hit.timelineStartSec + localOffset,
-			};
-			const second: AxcutClip = {
-				...hit,
-				id: createId("clip"),
-				sourceStartSec: splitSourceSec,
-				timelineStartSec: hit.timelineStartSec + localOffset,
-			};
-			const idx = doc.timeline.clips.findIndex((c) => c.id === hit.id);
-			const nextClips = [...doc.timeline.clips];
-			nextClips.splice(idx, 1, first, second);
-			void saveDocument(
-				{ ...doc, timeline: { ...doc.timeline, clips: nextClips } },
-				{ history: true },
-			).then((saved) => {
-				if (saved) {
+				const hitDuration = hit.timelineEndSec - hit.timelineStartSec;
+				if (hitDuration < 0.6) {
+					toast.info("片段过短，无法继续分割");
+					return;
+				}
+				const localOffset =
+					playhead > hit.timelineStartSec + 0.25 && playhead < hit.timelineEndSec - 0.25
+						? playhead - hit.timelineStartSec
+						: hitDuration / 2;
+				const splitSourceSec = hit.sourceStartSec + localOffset;
+				const first: AxcutClip = {
+					...hit,
+					sourceEndSec: splitSourceSec,
+					timelineEndSec: hit.timelineStartSec + localOffset,
+				};
+				const second: AxcutClip = {
+					...hit,
+					id: createId("clip"),
+					sourceStartSec: splitSourceSec,
+					timelineStartSec: hit.timelineStartSec + localOffset,
+				};
+				const idx = doc.timeline.clips.findIndex((c) => c.id === hit.id);
+				const nextClips = [...doc.timeline.clips];
+				nextClips.splice(idx, 1, first, second);
+				nextSplitDoc = { ...doc, timeline: { ...doc.timeline, clips: nextClips } };
+				onSplitSaved = () => {
 					tl.selectClip(second.id);
 					toast.success("已在播放头位置分割片段");
-				}
+				};
+			}
+			void saveDocument(nextSplitDoc, { history: true }).then((saved) => {
+				if (saved) onSplitSaved?.();
 			});
 			return;
 		}
