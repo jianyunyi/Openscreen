@@ -118,7 +118,10 @@ export const MomoViewport: React.FC<MomoViewportProps> = React.memo(
 					className="flex-1 min-w-0 h-full flex items-center justify-center relative overflow-hidden"
 				>
 					<div
-						className={`relative rounded-[24px] overflow-hidden bg-[#101215] ${containerSizing}`}
+						style={{
+							filter: combinedFilter,
+						}}
+						className={`relative rounded-[24px] overflow-hidden bg-[#101215] transition-[filter] duration-300 ease-out ${containerSizing}`}
 					>
 						{realPreviewNode}
 					</div>
@@ -145,7 +148,9 @@ export const MomoViewport: React.FC<MomoViewportProps> = React.memo(
 							transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
 							className="absolute inset-0 flex items-center justify-center transition-[padding] duration-300 ease-out"
 							style={{
-								padding: selectedStyle?.padding ? `${selectedStyle.padding}px` : "0px",
+								padding: selectedStyle?.padding
+									? `${Math.round(selectedStyle.padding * 0.35)}px`
+									: "0px",
 							}}
 						>
 							<div
