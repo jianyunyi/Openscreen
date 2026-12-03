@@ -52,7 +52,7 @@ describe("DocumentService", () => {
 			expect(doc.project.id).toMatch(/^proj_/);
 			expect(doc.assets).toEqual([]);
 
-			const filePath = path.join(tempDir, `${doc.project.id}.openscreen`);
+			const filePath = path.join(tempDir, `${doc.project.id}.zhiqueproj`);
 			const raw = await fs.readFile(filePath, "utf8");
 			expect(JSON.parse(raw)).toMatchObject({
 				schemaVersion: axcutSchemaVersion,
@@ -83,7 +83,7 @@ describe("DocumentService", () => {
 					audioGainDb: 4,
 				});
 				// saveProject stamps "now"; write the chosen instant straight to disk instead.
-				const filePath = path.join(tempDir, `${created.project.id}.openscreen`);
+				const filePath = path.join(tempDir, `${created.project.id}.zhiqueproj`);
 				await fs.writeFile(
 					filePath,
 					JSON.stringify({ ...edited, project: { ...edited.project, updatedAt } }),
@@ -307,12 +307,12 @@ describe("DocumentService", () => {
 			expect(summaries.map((s) => s.id)).toEqual([a.project.id]);
 		});
 
-		it("migrates a legacy .axcut project to .openscreen on access", async () => {
+		it("migrates a legacy .axcut project to .zhiqueproj on access", async () => {
 			// A project written by an older build: same document bytes, `.axcut` name.
 			const created = await service.createProject("Legacy");
-			const openscreenPath = path.join(tempDir, `${created.project.id}.openscreen`);
+			const canonicalPath = path.join(tempDir, `${created.project.id}.zhiqueproj`);
 			const axcutPath = path.join(tempDir, `${created.project.id}.axcut`);
-			await fs.rename(openscreenPath, axcutPath);
+			await fs.rename(canonicalPath, axcutPath);
 
 			// A fresh service (new process) must still surface and load it, renaming
 			// the file across in the process.
@@ -323,7 +323,24 @@ describe("DocumentService", () => {
 				project: { id: created.project.id, title: "Legacy" },
 			});
 			await expect(fs.access(axcutPath)).rejects.toBeTruthy();
-			await expect(fs.access(openscreenPath)).resolves.toBeUndefined();
+			await expect(fs.access(canonicalPath)).resolves.toBeUndefined();
+		});
+
+		it("migrates an upstream .openscreen project to .zhiqueproj on access", async () => {
+			// The file a build branded as OpenScreen wrote: same bytes, upstream's name.
+			const created = await service.createProject("Upstream");
+			const canonicalPath = path.join(tempDir, `${created.project.id}.zhiqueproj`);
+			const legacyPath = path.join(tempDir, `${created.project.id}.openscreen`);
+			await fs.rename(canonicalPath, legacyPath);
+
+			const fresh = new DocumentService(tempDir, mediaDir);
+			const summaries = await fresh.listProjects();
+			expect(summaries.map((s) => s.id)).toEqual([created.project.id]);
+			await expect(fresh.getProject(created.project.id)).resolves.toMatchObject({
+				project: { id: created.project.id, title: "Upstream" },
+			});
+			await expect(fs.access(legacyPath)).rejects.toBeTruthy();
+			await expect(fs.access(canonicalPath)).resolves.toBeUndefined();
 		});
 	});
 
@@ -723,7 +740,7 @@ describe("DocumentService", () => {
 		it("leaves valid JSON when a long and a short save race", async () => {
 			for (let round = 0; round < 12; round++) {
 				const doc = await service.createProject(`Race ${round}`);
-				const file = path.join(tempDir, `${doc.project.id}.openscreen`);
+				const file = path.join(tempDir, `${doc.project.id}.zhiqueproj`);
 
 				// Unawaited on purpose: this is the exact shape of the real failure —
 				// two saves of one project in flight at once.
@@ -871,7 +888,7 @@ describe("DocumentService", () => {
 		it("writes nothing when the file changed outside the app, updatedAt and all", async () => {
 			const created = await service.createProject("External");
 			const { document, version } = await service.getProjectForUpdate(created.project.id);
-			const file = path.join(tempDir, `${created.project.id}.openscreen`);
+			const file = path.join(tempDir, `${created.project.id}.zhiqueproj`);
 			await fs.writeFile(file, JSON.stringify(renamed(document, "Synced")), "utf8");
 			expect(await service.saveProjectIfUnchanged(renamed(document, "Edited"), version)).toBeNull();
 			expect((await service.getProject(created.project.id)).project.title).toBe("Synced");

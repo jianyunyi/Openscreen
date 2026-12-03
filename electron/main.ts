@@ -285,7 +285,7 @@ function setupApplicationMenu() {
 			submenu: [
 				{
 					role: "about",
-					label: mainT("common", "actions.about") || "关于纸雀 ZhiQue",
+					label: mainT("common", "actions.about") || "关于纸雀",
 				},
 				{
 					label: mainT("common", "actions.permissions") || "Permissions…",
@@ -322,7 +322,7 @@ function setupApplicationMenu() {
 				{ type: "separator" },
 				{
 					role: "hide",
-					label: mainT("common", "actions.hide") || "Hide OpenScreen",
+					label: mainT("common", "actions.hide") || "隐藏纸雀",
 				},
 				{
 					role: "hideOthers",
@@ -458,7 +458,7 @@ function setupApplicationMenu() {
 						]
 					: []),
 				{
-					label: mainT("common", "actions.about") || "关于纸雀 ZhiQue",
+					label: mainT("common", "actions.about") || "关于纸雀",
 					click: runAboutDialog,
 				},
 				{ type: "separator" as const },
@@ -594,7 +594,7 @@ async function presentAboutDialog() {
 	const heading = `${PRODUCT_NAME} ${facts.version}`;
 	const choice = await showMessageBox({
 		type: "info",
-		title: mainT("common", "actions.about") || "About OpenScreen",
+		title: mainT("common", "actions.about") || "关于纸雀",
 		message: heading,
 		detail,
 		buttons: [
@@ -1063,10 +1063,10 @@ function updateTrayMenu(recording: boolean = false) {
 				isMac
 					? {
 							role: "about" as const,
-							label: mainT("common", "actions.about") || "关于纸雀 ZhiQue",
+							label: mainT("common", "actions.about") || "关于纸雀",
 						}
 					: {
-							label: mainT("common", "actions.about") || "关于纸雀 ZhiQue",
+							label: mainT("common", "actions.about") || "关于纸雀",
 							click: runAboutDialog,
 						},
 				// Right next to About, and reachable without opening any window: this is the
@@ -1262,7 +1262,7 @@ let sttShutdownFinished = false;
 // enough to terminate the long-lived Whisper helper, then re-enter app.quit()
 // with a guard so the second before-quit event can proceed normally. Without
 // this, a normal Cmd+Q orphaned the helper under launchd with the model and GPU
-// resources still resident after every OpenScreen window had gone away.
+// resources still resident after every 纸雀 window had gone away.
 app.on("before-quit", (event) => {
 	// A check started seconds ago must not settle after the app is gone and try to open a
 	// dialog on a quitting app. Aborting on the FIRST quit is deliberate even though that

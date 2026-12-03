@@ -179,7 +179,10 @@ import { registerRecordingPrefsHandlers } from "./recordingPrefs";
 import { RecordingStreamRegistry, registerRecordingStreamHandlers } from "./recordingStream";
 import { type SelectSourceContext, selectSourceWithOwnership } from "./selectSourceOwnership";
 
-const PROJECT_FILE_EXTENSION = "openscreen";
+const PROJECT_FILE_EXTENSION = "zhiqueproj";
+// `.openscreen` is the upstream name and `.axcut` predates it; both are read for
+// back-compat and renamed to PROJECT_FILE_EXTENSION by document-service.
+const LEGACY_PROJECT_FILE_EXTENSIONS = ["openscreen", "axcut"];
 export const SHORTCUTS_FILE = path.join(app.getPath("userData"), "shortcuts.json");
 const RECORDING_FILE_PREFIX = "recording-";
 const RECORDING_SESSION_SUFFIX = ".session.json";
@@ -4817,9 +4820,9 @@ export function registerIpcHandlers(
 				filters: [
 					{
 						name: mainT("dialogs", "fileDialogs.openscreenProject"),
-						// All projects are `.openscreen`; `.axcut` is kept only so files
-						// written by older builds (pre-migration) still show up.
-						extensions: [PROJECT_FILE_EXTENSION, "axcut"],
+						// New saves use `.zhiqueproj`; the legacy extensions are here so
+						// projects written by older builds still open.
+						extensions: [PROJECT_FILE_EXTENSION, ...LEGACY_PROJECT_FILE_EXTENSIONS],
 					},
 					{ name: "JSON", extensions: ["json"] },
 					{ name: mainT("dialogs", "fileDialogs.allFiles"), extensions: ["*"] },
@@ -4873,8 +4876,11 @@ export function registerIpcHandlers(
 				return { success: false, message: "Invalid file path" };
 			}
 			// Validate extension and readability
-			if (path.extname(filePath).toLowerCase() !== `.${PROJECT_FILE_EXTENSION}`) {
-				return { success: false, message: "Not an Openscreen project file" };
+			const openableExtensions = [PROJECT_FILE_EXTENSION, ...LEGACY_PROJECT_FILE_EXTENSIONS].map(
+				(ext) => `.${ext}`,
+			);
+			if (!openableExtensions.includes(path.extname(filePath).toLowerCase())) {
+				return { success: false, message: "Not a ZhiQue project file" };
 			}
 			const stats = await fs.stat(filePath).catch(() => null);
 			if (!stats?.isFile()) {

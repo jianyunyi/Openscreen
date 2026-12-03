@@ -20,7 +20,7 @@
   // Windows LegalCopyright, so leaving it implicit put an attribution on the binary that the
   // LICENSE it ships alongside does not make. Any other surface that renders this line must
   // repeat it byte-for-byte.
-  "copyright": "© 2025-2026 OpenScreen contributors — MIT License",
+  "copyright": "© 2025-2026 ZhiQue Studio (纸雀工作室) — MIT License",
   // Declared explicitly, NOT to start publishing from CI — every build still passes
   // `--publish never`, which suppresses uploading only. What this turns on is the update
   // METADATA: `latest.yml` / `latest-mac.yml` / `latest-linux.yml`, the `.blockmap` used for
@@ -214,10 +214,10 @@
       }
     ],
     "extendInfo": {
-      "NSAudioCaptureUsageDescription": "OpenScreen needs audio capture permission to record system audio.",
-      "NSMicrophoneUsageDescription": "OpenScreen needs microphone access to record voice audio.",
-      "NSCameraUsageDescription": "OpenScreen needs camera access to record webcam video.",
-      "NSScreenCaptureUsageDescription": "OpenScreen needs screen recording permission to detect and capture windows.",
+      "NSAudioCaptureUsageDescription": "纸雀需要使用音频采集权限来录制系统声音。",
+      "NSMicrophoneUsageDescription": "纸雀需要使用麦克风权限来录制语音。",
+      "NSCameraUsageDescription": "纸雀需要使用摄像头权限来录制画中画视频。",
+      "NSScreenCaptureUsageDescription": "纸雀需要使用屏幕录制权限来检测和采集窗口。",
       "NSCameraUseContinuityCameraDeviceType": true
     }
   },
@@ -451,14 +451,16 @@
     "oneClick": false,
     "allowToChangeInstallationDirectory": true
   },
-  // Microsoft Store packaging identity, from Partner Center's "Product identity" page
-  // (Applications et jeux > OpenScreen > Product identity).
+  // Microsoft Store packaging identity. These are PLACEHOLDERS: replace identityName,
+  // publisher, publisherDisplayName and applicationId with the values from your own
+  // Partner Center "Product identity" page before running `build:win:store`. The upstream
+  // OpenScreen identity cannot be reused for a separate listing.
   "appx": {
-    "identityName": "EtienneLescot.OpenScreen",
-    "publisher": "CN=03B0FC8C-2067-45D9-BE82-9F15CE264B4A",
-    "publisherDisplayName": "Etienne Lescot",
-    "applicationId": "Openscreen",
-    "displayName": "OpenScreen",
+    "identityName": "ZhiQue.Studio",
+    "publisher": "CN=ZhiQue Studio",
+    "publisherDisplayName": "ZhiQue Studio",
+    "applicationId": "ZhiQue",
+    "displayName": "纸雀",
     "backgroundColor": "transparent",
     "capabilities": ["runFullTrust", "microphone", "webcam"],
     // `openscreen` on the PATH (%LOCALAPPDATA%\Microsoft\WindowsApps), so the CLI and

@@ -1,5 +1,5 @@
-// What `openscreen mcp` tells the agent about a newer OpenScreen, for the user who only ever
-// reaches OpenScreen through an agent and so never sees the app's update button.
+// What `openscreen mcp` tells the agent about a newer ZhiQue, for the user who only ever
+// reaches ZhiQue through an agent and so never sees the app's update button.
 //
 // This process updates nothing. Its stdout is the protocol, its lifetime is the client's, and an
 // installer would end it mid-session. It only looks the latest release up, at most every six
@@ -40,7 +40,7 @@ export function updateNotice(currentVersion: string, lookup: ReleaseLookup | nul
 	} catch {
 		return null;
 	}
-	return `OpenScreen ${lookup.latestVersion} is available; this is ${currentVersion}. Tell the user once, when it fits, that the OpenScreen app shows an update button for it once they open it. Never update OpenScreen yourself.`;
+	return `ZhiQue ${lookup.latestVersion} is available; this is ${currentVersion}. Tell the user once, when it fits, that the ZhiQue app shows an update button for it once they open it. Never update ZhiQue yourself.`;
 }
 
 /** Looks the latest release up if the cached answer is older than the interval. Throws on a

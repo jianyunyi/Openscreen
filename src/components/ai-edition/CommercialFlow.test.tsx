@@ -48,7 +48,7 @@ describe("CommercialLicenseModal & Pro Activation UI Flow", () => {
 				<CommercialLicenseModal />
 			</I18nProvider>,
 		);
-		expect(screen.getByText("ZhiQue Pro & Offline Activation")).toBeInTheDocument();
+		expect(screen.getByText("ZhiQue Pro & License Activation")).toBeInTheDocument();
 		expect(screen.getByText("ZhiQue Free")).toBeInTheDocument();
 		expect(screen.getByRole("button", { name: /Activate/ })).toBeInTheDocument();
 	});
@@ -61,7 +61,7 @@ describe("CommercialLicenseModal & Pro Activation UI Flow", () => {
 			</I18nProvider>,
 		);
 
-		expect(screen.getByText("纸雀 Pro 会员与离线激活")).toBeInTheDocument();
+		expect(screen.getByText("纸雀 Pro 会员与授权激活")).toBeInTheDocument();
 		expect(screen.getByText("纸雀 免费体验版")).toBeInTheDocument();
 
 		const input = screen.getByLabelText(/输入离线激活码/);

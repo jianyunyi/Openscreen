@@ -31,11 +31,12 @@ import { renameSyncWithFallback, renameWithRetry } from "../atomic-rename";
 import { ensureDocumentExtensions } from "../media/extensionClip";
 import { relinkProjectMedia } from "../media/projectMediaRelinker";
 
-const PROJECT_FILE_EXTENSION = ".openscreen";
-// Older builds stored these same v3/v4 AxcutDocuments under `.axcut`. We read
-// them for back-compat and rename them to PROJECT_FILE_EXTENSION on access.
-const LEGACY_PROJECT_FILE_EXTENSION = ".axcut";
-// Which project the app's editor holds, for the OpenScreen processes beside it
+const PROJECT_FILE_EXTENSION = ".zhiqueproj";
+// Older builds stored these same v3/v4 AxcutDocuments under `.openscreen` (the
+// upstream name) and, before that, `.axcut`. We read them for back-compat and
+// rename them to PROJECT_FILE_EXTENSION on access.
+const LEGACY_PROJECT_FILE_EXTENSIONS = [".openscreen", ".axcut"];
+// Which project the app's editor holds, for the ZhiQue processes beside it
 // (`openscreen mcp`): see markOpenInEditor. Not a `.openscreen`, so never listed.
 const OPEN_IN_EDITOR_FILE = ".open-in-editor.json";
 
@@ -80,7 +81,7 @@ export class DocumentNotFoundError extends Error {
 export class ProjectOpenInEditorError extends Error {
 	constructor(public readonly projectId: string) {
 		super(
-			"The edit was NOT applied: this project is open in the OpenScreen editor, and the editor could not be reached to apply it there (a file edit would be overwritten by its next save). Retry in a moment. If it is refused again, ask the user to close the project in OpenScreen, or to restart or update OpenScreen.",
+			"The edit was NOT applied: this project is open in the ZhiQue editor, and the editor could not be reached to apply it there (a file edit would be overwritten by its next save). Retry in a moment. If it is refused again, ask the user to close the project in ZhiQue, or to restart or update ZhiQue.",
 		);
 		this.name = "ProjectOpenInEditorError";
 	}
@@ -280,9 +281,9 @@ export class DocumentService {
 		await this.migrateLegacyExtensions();
 	}
 
-	// One-time-per-process pass renaming any legacy `.axcut` project files to
-	// `.openscreen`. The document bytes are identical (same schemaVersion), so
-	// this is a pure rename — no content migration involved.
+	// One-time-per-process pass renaming any legacy `.openscreen` / `.axcut`
+	// project files to `.zhiqueproj`. The document bytes are identical (same
+	// schemaVersion), so this is a pure rename — no content migration involved.
 	private async migrateLegacyExtensions(): Promise<void> {
 		if (this.legacyMigrationDone) return;
 		this.legacyMigrationDone = true;
@@ -294,14 +295,16 @@ export class DocumentService {
 		}
 		await Promise.all(
 			entries
-				.filter((name) => name.endsWith(LEGACY_PROJECT_FILE_EXTENSION))
+				.filter((name) => LEGACY_PROJECT_FILE_EXTENSIONS.some((ext) => name.endsWith(ext)))
 				.map(async (name) => {
+					const legacyExtension = LEGACY_PROJECT_FILE_EXTENSIONS.find((ext) => name.endsWith(ext));
+					if (!legacyExtension) return;
 					const from = path.join(this.projectsRoot, name);
-					const base = name.slice(0, -LEGACY_PROJECT_FILE_EXTENSION.length);
+					const base = name.slice(0, -legacyExtension.length);
 					const to = path.join(this.projectsRoot, `${base}${PROJECT_FILE_EXTENSION}`);
 					try {
-						// If a `.openscreen` already exists for this id it's authoritative;
-						// drop the stale `.axcut`. Otherwise rename the legacy file across.
+						// If a canonical project file already exists for this id it is
+						// authoritative; drop the stale legacy one. Otherwise rename across.
 						await fs.access(to);
 						await fs.unlink(from);
 					} catch {
@@ -323,14 +326,16 @@ export class DocumentService {
 		return this.fileFor(projectId);
 	}
 
-	private legacyFileFor(projectId: string): string {
+	private legacyFilesFor(projectId: string): string[] {
 		const safe = safeProjectId(projectId);
-		return path.join(this.projectsRoot, `${safe}${LEGACY_PROJECT_FILE_EXTENSION}`);
+		return LEGACY_PROJECT_FILE_EXTENSIONS.map((ext) =>
+			path.join(this.projectsRoot, `${safe}${ext}`),
+		);
 	}
 
 	/**
 	 * Records which project this process's editor holds (`null`: none), for the other
-	 * OpenScreen processes that write projects. `openscreen mcp` runs beside the app
+	 * ZhiQue processes that write projects. `openscreen mcp` runs beside the app
 	 * with no editor of its own to ask, and a file edit to a project the editor holds
 	 * is lost on the editor's next save (#1138).
 	 *
@@ -355,7 +360,7 @@ export class DocumentService {
 	}
 
 	/**
-	 * The project an OpenScreen editor holds, in this process or another, or `null`.
+	 * The project an ZhiQue editor holds, in this process or another, or `null`.
 	 * ponytail: liveness is by pid alone, so a pid reused after the app crashed keeps
 	 * its project "open" until the app's editor runs again. That refuses, never loses.
 	 */
@@ -396,12 +401,27 @@ export class DocumentService {
 	async readAllProjectsReport(): Promise<{ documents: AxcutDocument[]; unreadable: string[] }> {
 		await this.ensureProjectsDir();
 		const entries = await fs.readdir(this.projectsRoot);
-		// ensureProjectsDir (above) already migrated any legacy `.axcut` files.
-		const projectFiles = entries.filter((name) => name.endsWith(PROJECT_FILE_EXTENSION));
+		// ensureProjectsDir (above) renames every legacy `.openscreen` / `.axcut`, but a
+		// read-only folder or a file dropped in afterwards can leave one behind: read it
+		// too, preferring the canonical file when both exist for the same id.
+		const extensionOf = (name: string) =>
+			[PROJECT_FILE_EXTENSION, ...LEGACY_PROJECT_FILE_EXTENSIONS].find((ext) => name.endsWith(ext));
+		const projectFiles = entries
+			.filter((name) => extensionOf(name) !== undefined)
+			.sort((a, b) => {
+				const aCanonical = a.endsWith(PROJECT_FILE_EXTENSION) ? 0 : 1;
+				const bCanonical = b.endsWith(PROJECT_FILE_EXTENSION) ? 0 : 1;
+				return aCanonical - bCanonical;
+			});
+		const seenIds = new Set<string>();
 		const documents: AxcutDocument[] = [];
 		const unreadable: string[] = [];
 		for (const name of projectFiles) {
 			const filePath = path.join(this.projectsRoot, name);
+			const extension = extensionOf(name);
+			const id = extension ? name.slice(0, -extension.length) : name;
+			if (seenIds.has(id)) continue;
+			seenIds.add(id);
 			try {
 				documents.push(parseLoadedDocument(await fs.readFile(filePath, "utf8")));
 			} catch (error) {
@@ -480,7 +500,7 @@ export class DocumentService {
 		if (path.relative(path.resolve(this.projectsRoot), path.dirname(resolved)) !== "") {
 			return undefined;
 		}
-		const extension = [PROJECT_FILE_EXTENSION, LEGACY_PROJECT_FILE_EXTENSION].find((ext) =>
+		const extension = [PROJECT_FILE_EXTENSION, ...LEGACY_PROJECT_FILE_EXTENSIONS].find((ext) =>
 			resolved.endsWith(ext),
 		);
 		return extension ? path.basename(resolved, extension) : undefined;
@@ -493,8 +513,9 @@ export class DocumentService {
 	}
 
 	private async readProjectFile(projectId: string): Promise<string> {
-		// Prefer the canonical `.openscreen` file, falling back to a not-yet-migrated
-		// legacy `.axcut` so a project opened before its migration pass still loads.
+		// Prefer the canonical `.zhiqueproj` file, falling back to a not-yet-migrated
+		// legacy `.openscreen` / `.axcut` so a project opened before its migration
+		// pass still loads.
 		try {
 			return await fs.readFile(this.fileFor(projectId), "utf8");
 		} catch (error) {
@@ -505,17 +526,22 @@ export class DocumentService {
 				);
 			}
 		}
-		try {
-			return await fs.readFile(this.legacyFileFor(projectId), "utf8");
-		} catch (legacyError) {
-			if ((legacyError as NodeJS.ErrnoException)?.code === "ENOENT") {
-				throw new DocumentNotFoundError(projectId);
+		let lastError: unknown;
+		for (const legacyPath of this.legacyFilesFor(projectId)) {
+			try {
+				return await fs.readFile(legacyPath, "utf8");
+			} catch (legacyError) {
+				lastError = legacyError;
+				if ((legacyError as NodeJS.ErrnoException)?.code !== "ENOENT") break;
 			}
-			throw new ProjectFileError(
-				`Failed to read project ${projectId}: ${legacyError instanceof Error ? legacyError.message : String(legacyError)}`,
-				projectId,
-			);
 		}
+		if (!lastError || (lastError as NodeJS.ErrnoException)?.code === "ENOENT") {
+			throw new DocumentNotFoundError(projectId);
+		}
+		throw new ProjectFileError(
+			`Failed to read project ${projectId}: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+			projectId,
+		);
 	}
 
 	async createProject(title: string): Promise<AxcutDocument> {
@@ -575,8 +601,8 @@ export class DocumentService {
 	}
 
 	async deleteProject(projectId: string): Promise<void> {
-		// Remove the canonical file and any lingering legacy `.axcut` for this id.
-		for (const filePath of [this.fileFor(projectId), this.legacyFileFor(projectId)]) {
+		// Remove the canonical file and any lingering legacy files for this id.
+		for (const filePath of [this.fileFor(projectId), ...this.legacyFilesFor(projectId)]) {
 			try {
 				await fs.unlink(filePath);
 			} catch (error) {
@@ -725,8 +751,10 @@ export class DocumentService {
 			);
 		}
 
-		// A save supersedes any legacy `.axcut` for this id (ensureProjectsDir
-		// usually renamed it already; this is a belt-and-braces cleanup).
-		await fs.unlink(this.legacyFileFor(doc.project.id)).catch(() => undefined);
+		// A save supersedes any legacy `.openscreen` / `.axcut` for this id
+		// (ensureProjectsDir usually renamed it already; belt-and-braces cleanup).
+		for (const legacyPath of this.legacyFilesFor(doc.project.id)) {
+			await fs.unlink(legacyPath).catch(() => undefined);
+		}
 	}
 }

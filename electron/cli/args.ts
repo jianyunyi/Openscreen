@@ -1,4 +1,4 @@
-// Pure argv parser for the OpenScreen CLI. No Electron imports so it can be
+// Pure argv parser for the ZhiQue CLI. No Electron imports so it can be
 // unit-tested under plain vitest.
 
 import path from "node:path";
@@ -82,18 +82,21 @@ const SUBCOMMANDS = new Set([
 	"-h",
 ]);
 
-export const CLI_USAGE = `OpenScreen CLI
+export const CLI_USAGE = `ZhiQue CLI
 
 Usage:
-  openscreen export <project.openscreen> [options]   Render a project to MP4/GIF, or its audio to WAV/M4A
-  openscreen record [options]                        Record the screen headlessly
-  openscreen sources [--json] [-o <file>]            List displays, windows, microphones and cameras
-  openscreen pack <project.openscreen> --out <dir>   Copy project + media into one portable folder
-  openscreen captions <project.openscreen>           Transcribe (on-device Whisper) and turn captions on
+  zhique export <project.zhiqueproj> [options]   Render a project to MP4/GIF, or its audio to WAV/M4A
+  zhique record [options]                        Record the screen headlessly
+  zhique sources [--json] [-o <file>]            List displays, windows, microphones and cameras
+  zhique pack <project.zhiqueproj> --out <dir>   Copy project + media into one portable folder
+  zhique captions <project.zhiqueproj>           Transcribe (on-device Whisper) and turn captions on
                      [--min-words <1-12>] [--max-words <1-12>]
-  openscreen info <project.openscreen> [--json]      Inspect a project file
-  openscreen mcp                                     Serve the agent tools over MCP on stdio
-  openscreen help                                    Show this help
+  zhique info <project.zhiqueproj> [--json]      Inspect a project file
+  zhique mcp                                     Serve the agent tools over MCP on stdio
+  zhique help                                    Show this help
+
+  The Microsoft Store package also exposes the legacy \`openscreen.exe\` execution alias,
+  so scripts written against the upstream CLI name keep working there.
 
 Export options:
   -o, --out <path>          Output file (.mp4, .gif, .wav or .m4a). Default: next to the project file
@@ -126,7 +129,7 @@ Record options (recording is saved into the app's recordings directory):
   --cursor <editable-overlay|system>
                             Cursor capture mode (default editable-overlay)
   --duration <seconds>      Stop automatically after this long
-  --project <out.openscreen>
+  --project <out.zhiqueproj>
                             Write a ready-to-export project file when done
   --json                    NDJSON events on stdout
 
@@ -325,7 +328,7 @@ function parseExport(args: string[], cwd: string): CliCommand {
 		}
 	}
 
-	if (!request.projectPath) throw new Error("export requires a <project.openscreen> path");
+	if (!request.projectPath) throw new Error("export requires a <project.zhiqueproj> path");
 	if (request.outPath) {
 		const ext = path.extname(request.outPath).toLowerCase();
 		const extFormat = ext.slice(1);
@@ -439,8 +442,8 @@ function parseRecord(args: string[], cwd: string): CliCommand {
 			}
 			case "--project": {
 				const [value, next] = takeValue(args, i, arg);
-				if (!value.endsWith(".openscreen")) {
-					throw new Error(`--project must end in .openscreen, got "${value}"`);
+				if (![".zhiqueproj", ".openscreen", ".axcut"].some((ext) => value.endsWith(ext))) {
+					throw new Error(`--project must end in .zhiqueproj, got "${value}"`);
 				}
 				request.projectOut = resolvePath(value, cwd);
 				i = next;
@@ -500,7 +503,7 @@ function parsePack(args: string[], cwd: string): CliCommand {
 			projectPath = resolvePath(arg, cwd);
 		}
 	}
-	if (!projectPath) throw new Error("pack requires a <project.openscreen> path");
+	if (!projectPath) throw new Error("pack requires a <project.zhiqueproj> path");
 	if (!outDir) throw new Error("pack requires --out <directory>");
 	return { kind: "pack", projectPath, outDir, json };
 }
@@ -539,7 +542,7 @@ function parseCaptions(args: string[], cwd: string): CliCommand {
 			projectPath = resolvePath(arg, cwd);
 		}
 	}
-	if (!projectPath) throw new Error("captions requires a <project.openscreen> path");
+	if (!projectPath) throw new Error("captions requires a <project.zhiqueproj> path");
 	if (minWordsPerCaption > maxWordsPerCaption) {
 		throw new Error("--min-words cannot exceed --max-words");
 	}
@@ -560,6 +563,6 @@ function parseInfo(args: string[], cwd: string): CliCommand {
 			projectPath = resolvePath(arg, cwd);
 		}
 	}
-	if (!projectPath) throw new Error("info requires a <project.openscreen> path");
+	if (!projectPath) throw new Error("info requires a <project.zhiqueproj> path");
 	return { kind: "info", projectPath, json };
 }

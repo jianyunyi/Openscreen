@@ -43,7 +43,7 @@
 		"microphoneDefaulted": "Seçilen mikrofon belirlenemedi. Varsayılan giriş kaydediliyor.",
 		"microphoneUnavailable": "Bu macOS sürümü mikrofonu kaydedemiyor. Mikrofonsuz kaydediliyor.",
 		"restartFailed": "Yeni kayıt başlatılamadı. Önceki kayıt silindi.",
-		"accessibilityAllowAndRetry": "OpenScreen için Erişilebilirlik erişimine izin verin, ardından geri sayımı başlatmak için tekrar kayda basın.",
+		"accessibilityAllowAndRetry": "ZhiQue için Erişilebilirlik erişimine izin verin, ardından geri sayımı başlatmak için tekrar kayda basın.",
 		"cursorAccessibilityUnavailable": "Erişilebilirlik erişimi kapalı. Kayıt devam edecek ancak imleç efektleri sınırlı olabilir. Tüm imleç efektlerini kullanmak için Sistem Ayarları'ndan erişimi açın.",
 		"selectSource": "Lütfen kayıt için bir kaynak seçin"
 	},
@@ -65,11 +65,11 @@
 		"importVideoButton": "Video içe aktar",
 		"loadProjectButton": "Proje aç",
 		"supportedFormats": "Desteklenen formatlar: MP4, MOV, WebM, MKV, AVI, M4V, WMV",
-		"dragDropHint": "veya bir .openscreen proje dosyasını buraya sürükleyip bırakın",
+		"dragDropHint": "veya bir .zhiqueproj proje dosyasını buraya sürükleyip bırakın",
 		"dropOverlay": "Açmak için proje dosyasını bırakın",
 		"dropErrors": {
 			"unsupportedFormatTitle": "Desteklenmeyen Format",
-			"unsupportedFormatMessage": "Buraya yalnızca .openscreen proje dosyaları bırakılabilir. Video içe aktarmak için \"Video Dosyası İçe Aktar...\" düğmesini kullanın.",
+			"unsupportedFormatMessage": "Buraya yalnızca .zhiqueproj proje dosyaları bırakılabilir. Video içe aktarmak için \"Video Dosyası İçe Aktar...\" düğmesini kullanın.",
 			"couldNotOpenTitle": "Dosya Açılamadı",
 			"couldNotOpenMessage": "Proje dosyası açılamadı. Başvurulan video taşınmış veya silinmiş olabilir."
 		}
@@ -178,7 +178,7 @@
 		"detectedLanguage": "Algılanan dil: {{language}}",
 		"noAudioTrack": "Ses parçası yok",
 		"noAudioTrackHint": "Bu medyada ses parçası yok — metne dökülecek bir şey bulunmuyor.",
-		"mediaUnreadableHint": "Bu medyanın sesi okunamadı. OpenScreen'in bulunduğu klasöre erişebildiğinden emin olun, ardından yeniden oluşturun.",
+		"mediaUnreadableHint": "Bu medyanın sesi okunamadı. ZhiQue'in bulunduğu klasöre erişebildiğinden emin olun, ardından yeniden oluşturun.",
 		"noSpeechDetected": "Konuşma algılanmadı"
 	},
 	"exportDialog": {
@@ -208,7 +208,7 @@
 		"exportedGif": "GIF dışa aktarıldı",
 		"exportedVideo": "Video dışa aktarıldı",
 		"showInFolder": "Klasörde göster",
-		"starPrompt": "OpenScreen ücretsizdir ve MIT lisanslıdır. GitHub'da bir yıldız, başkalarının onu bulmasına yardımcı olur.",
+		"starPrompt": "ZhiQue ücretsizdir ve MIT lisanslıdır. GitHub'da bir yıldız, başkalarının onu bulmasına yardımcı olur.",
 		"starPromptNoThanks": "Hayır, teşekkürler",
 		"rateOnStore": "Microsoft Store'da değerlendir",
 		"exportFailed": "Dışa aktarma başarısız oldu",
@@ -296,7 +296,7 @@
 			"disclaimer": "Videonuzun transkripsiyonu seçtiğiniz sağlayıcıya gönderilecek. Bir sağlayıcı bağlamadan hiçbir şey paylaşılmaz."
 		},
 		"authorUser": "Siz",
-		"authorAssistant": "OpenScreen",
+		"authorAssistant": "ZhiQue",
 		"rewindToMessage": "Bu mesaja geri sar",
 		"rewindTip": "Bu mesaja geri sar. Sonraki değişiklikler geri alınır.",
 		"copyMessage": "Mesajı kopyala",
@@ -439,7 +439,7 @@
 	},
 	"mcpServer": {
 		"title": "MCP sunucusu",
-		"description": "Claude Code veya Codex gibi kendi çalıştırdığınız MCP istemcilerinin, yalnızca düzenleyicide açık olan projede değil, projelerinizin herhangi birinde yapay zekâ düzenleme araçlarını kullanmasına izin verin. Kendi hesaplarıyla oturum açarlar; OpenScreen bunları hiçbir zaman görmez.",
+		"description": "Claude Code veya Codex gibi kendi çalıştırdığınız MCP istemcilerinin, yalnızca düzenleyicide açık olan projede değil, projelerinizin herhangi birinde yapay zekâ düzenleme araçlarını kullanmasına izin verin. Kendi hesaplarıyla oturum açarlar; ZhiQue bunları hiçbir zaman görmez.",
 		"enableLabel": "Sunucu",
 		"enable": "MCP sunucusunu etkinleştir",
 		"editsLabel": "MCP düzenlemeleri",

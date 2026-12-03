@@ -129,7 +129,7 @@ export function EditorTopBar({
 				<ProjectNameField title={projectTitle} onRename={actions.renameProject} />
 				{/* The saved state, as one dot right after the name it is about. Mounted with no
 				    project too, hidden, so loading one moves nothing. Save itself is in the
-				    OpenScreen menu, and on Ctrl+S. */}
+				    纸雀 menu, and on Ctrl+S. */}
 				<span
 					className={styles.saveDot}
 					data-dirty={dirty}
@@ -470,7 +470,7 @@ function AppMenu({ actions }: { actions: TopBarActions }) {
 				className={`${styles.brand} ${styles.brandBtn}`}
 				aria-haspopup="menu"
 				aria-expanded={open}
-				aria-label="OpenScreen"
+				aria-label="纸雀"
 				onClick={() => setOpen((v) => !v)}
 			>
 				{/* Decorative: the wordmark beside it already names the app — and, being the

@@ -81,9 +81,7 @@ describe("StylePresetService", () => {
 			appearance: APPEARANCE,
 		});
 		expect(Number.isNaN(Date.parse(created.updatedAt))).toBe(false);
-		const raw = JSON.parse(
-			await fs.readFile(path.join(dir, "Studio Look.openscreenpreset"), "utf8"),
-		);
+		const raw = JSON.parse(await fs.readFile(path.join(dir, "Studio Look.zhiquepreset"), "utf8"));
 		expect(raw).toMatchObject({
 			format: "openscreen-style-preset",
 			version: 1,
@@ -95,7 +93,7 @@ describe("StylePresetService", () => {
 	it("lists a dropped-in file, skips corrupt ones, and sorts by name ignoring case", async () => {
 		await service.create("beta", APPEARANCE);
 		await fs.writeFile(
-			path.join(dir, "shared.openscreenpreset"),
+			path.join(dir, "shared.zhiquepreset"),
 			JSON.stringify({
 				format: "openscreen-style-preset",
 				version: 1,
@@ -103,9 +101,9 @@ describe("StylePresetService", () => {
 				appearance: APPEARANCE,
 			}),
 		);
-		await fs.writeFile(path.join(dir, "broken.openscreenpreset"), "{ not json");
+		await fs.writeFile(path.join(dir, "broken.zhiquepreset"), "{ not json");
 		await fs.writeFile(
-			path.join(dir, "invalid.openscreenpreset"),
+			path.join(dir, "invalid.zhiquepreset"),
 			JSON.stringify({
 				format: "openscreen-style-preset",
 				version: 1,
@@ -125,11 +123,29 @@ describe("StylePresetService", () => {
 		expect(warn).toHaveBeenCalledTimes(2);
 	});
 
+	it("reads a legacy .openscreenpreset and renames it on access", async () => {
+		await fs.mkdir(dir, { recursive: true });
+		await fs.writeFile(
+			path.join(dir, "Old.openscreenpreset"),
+			JSON.stringify({
+				format: "openscreen-style-preset",
+				version: 1,
+				name: "Old",
+				appearance: APPEARANCE,
+			}),
+		);
+
+		const listed = await service.list();
+
+		expect(listed.map((p) => [p.id, p.name])).toEqual([["Old", "Old"]]);
+		expect((await fs.readdir(dir)).sort()).toEqual(["Old.zhiquepreset"]);
+	});
+
 	it("refuses a name already used by a file or by a preset, ignoring case", async () => {
 		await service.create("Studio", APPEARANCE);
 		await expectCode(service.create("studio", APPEARANCE), "NAME_TAKEN");
 		await fs.writeFile(
-			path.join(dir, "other-file.openscreenpreset"),
+			path.join(dir, "other-file.zhiquepreset"),
 			JSON.stringify({
 				format: "openscreen-style-preset",
 				version: 1,
@@ -139,7 +155,7 @@ describe("StylePresetService", () => {
 		);
 		await expectCode(service.create("SHARED", APPEARANCE), "NAME_TAKEN");
 		// A corrupt file still occupies its name on disk.
-		await fs.writeFile(path.join(dir, "Corrupt.openscreenpreset"), "nope");
+		await fs.writeFile(path.join(dir, "Corrupt.zhiquepreset"), "nope");
 		vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		await expectCode(service.create("corrupt", APPEARANCE), "NAME_TAKEN");
 	});
@@ -165,22 +181,19 @@ describe("StylePresetService", () => {
 
 		const renamed = await service.rename(a.id, "Three");
 		expect(renamed).toMatchObject({ id: "Three", name: "Three" });
-		expect((await fs.readdir(dir)).sort()).toEqual([
-			"Three.openscreenpreset",
-			"Two.openscreenpreset",
-		]);
+		expect((await fs.readdir(dir)).sort()).toEqual(["Three.zhiquepreset", "Two.zhiquepreset"]);
 	});
 
 	it("handles a case-only rename without losing the preset", async () => {
 		const created = await service.create("studio", APPEARANCE);
 		const renamed = await service.rename(created.id, "Studio");
 		expect(renamed).toMatchObject({ id: "Studio", name: "Studio", appearance: APPEARANCE });
-		expect(await fs.readdir(dir)).toEqual(["Studio.openscreenpreset"]);
+		expect(await fs.readdir(dir)).toEqual(["Studio.zhiquepreset"]);
 	});
 
 	it("removes the destination and preserves the source when rename cleanup fails", async () => {
 		const created = await service.create("Source", APPEARANCE);
-		const sourcePath = path.join(dir, "Source.openscreenpreset");
+		const sourcePath = path.join(dir, "Source.zhiquepreset");
 		const unlink = fs.unlink.bind(fs);
 		vi.spyOn(fs, "unlink").mockImplementation(async (filePath) => {
 			if (filePath === sourcePath) {
@@ -192,7 +205,7 @@ describe("StylePresetService", () => {
 		await expect(service.rename(created.id, "Destination")).rejects.toMatchObject({
 			code: "EBUSY",
 		});
-		expect((await fs.readdir(dir)).sort()).toEqual(["Source.openscreenpreset"]);
+		expect((await fs.readdir(dir)).sort()).toEqual(["Source.zhiquepreset"]);
 		expect(await service.list()).toMatchObject([{ id: "Source", name: "Source" }]);
 	});
 
@@ -220,7 +233,7 @@ describe("StylePresetService", () => {
 	});
 
 	it("pathFor rejects traversal and separators and stays inside the folder", () => {
-		expect(service.pathFor("Look")).toBe(path.join(path.resolve(dir), "Look.openscreenpreset"));
+		expect(service.pathFor("Look")).toBe(path.join(path.resolve(dir), "Look.zhiquepreset"));
 		for (const id of [
 			"",
 			".",

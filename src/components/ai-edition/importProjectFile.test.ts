@@ -32,7 +32,7 @@ describe("importProjectFile", () => {
 
 	it("keeps an MCP edit made between the dialog reading a project's own file and opening it", async () => {
 		const created = await service.createProject("As read");
-		const file = path.join(projectsDir, `${created.project.id}.openscreen`);
+		const file = path.join(projectsDir, `${created.project.id}.zhiqueproj`);
 		const read: unknown = JSON.parse(await fs.readFile(file, "utf8"));
 
 		const { document, version } = await service.getProjectForUpdate(created.project.id);

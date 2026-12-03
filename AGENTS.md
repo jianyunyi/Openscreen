@@ -1,6 +1,8 @@
 # AGENTS.md
 
-OpenScreen is a free, open-source screen recorder and video editor (Electron + React + TypeScript, with a native Rust compositor) maintained as a continuation of the original v1.5.0 release. This file is the canonical guide for any AI coding agent working in this repo.
+纸雀 (ZhiQue) is a Chinese-first, AI-assisted screen recorder and demo editor built on the MIT-licensed OpenScreen project (Electron + React + TypeScript, with a native Rust compositor). This fork adds a commercial licensing layer, a Chinese creative workflow, and its own brand and release pipeline. This file is the canonical guide for any AI coding agent working in this repo.
+
+**Lineage and obligations.** The upstream project is [getopenscreen/openscreen](https://github.com/getopenscreen/openscreen) (MIT). Its copyright notices stay in `LICENSE` and `THIRD-PARTY-NOTICES.md` — never remove them. Code inherited from upstream keeps upstream's behaviour unless a change is made deliberately; the sections below describe this fork's expectations on top of that.
 
 ## Setup commands
 

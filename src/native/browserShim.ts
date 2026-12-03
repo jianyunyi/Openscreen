@@ -43,7 +43,7 @@ type ShimDesktopSource = {
 const SHIM_SOURCES: ShimDesktopSource[] = [
 	{ id: "screen:0", name: "Entire Screen", display_id: "0", thumbnail: null, appIcon: null },
 	{ id: "screen:1", name: "Display 2", display_id: "1", thumbnail: null, appIcon: null },
-	{ id: "window:100", name: "OpenScreen", display_id: "", thumbnail: null, appIcon: null },
+	{ id: "window:100", name: "纸雀", display_id: "", thumbnail: null, appIcon: null },
 	{ id: "window:101", name: "Terminal", display_id: "", thumbnail: null, appIcon: null },
 ];
 const selectedSourceStorageKey = "browser-shim-selected-source";

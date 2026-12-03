@@ -51,7 +51,7 @@
 		"microphoneUnavailable": "Diese macOS-Version kann das Mikrofon nicht aufnehmen. Die Aufnahme läuft ohne Mikrofon.",
 		"restartFailed": "Die neue Aufnahme konnte nicht starten. Die vorherige wurde gelöscht.",
 		"permissionDenied": "Aufnahmeberechtigung verweigert. Bitte erlaube die Bildschirmaufnahme.",
-		"accessibilityAllowAndRetry": "Erlaube OpenScreen den Zugriff auf die Bedienungshilfen und drücke dann erneut auf Aufnehmen, um den Countdown zu starten.",
+		"accessibilityAllowAndRetry": "Erlaube ZhiQue den Zugriff auf die Bedienungshilfen und drücke dann erneut auf Aufnehmen, um den Countdown zu starten.",
 		"cursorAccessibilityUnavailable": "Der Bedienungshilfen-Zugriff ist deaktiviert. Die Aufnahme wird fortgesetzt, aber Cursoreffekte können eingeschränkt sein. Aktiviere ihn in den Systemeinstellungen für alle Cursoreffekte.",
 		"selectSource": "Bitte wähle eine Quelle für die Aufnahme"
 	},
@@ -65,11 +65,11 @@
 		"importVideoButton": "Video importieren",
 		"loadProjectButton": "Projekt öffnen",
 		"supportedFormats": "Unterstützte Formate: MP4, MOV, WebM, MKV, AVI, M4V, WMV",
-		"dragDropHint": "oder zieh eine .openscreen-Projektdatei hierher",
+		"dragDropHint": "oder zieh eine .zhiqueproj-Projektdatei hierher",
 		"dropOverlay": "Projektdatei ablegen zum Öffnen",
 		"dropErrors": {
 			"unsupportedFormatTitle": "Nicht unterstütztes Format",
-			"unsupportedFormatMessage": "Hier können nur .openscreen-Projektdateien abgelegt werden. Um eine Videodatei zu importieren, nutze auf diesem Bildschirm die Schaltfläche „Video importieren“.",
+			"unsupportedFormatMessage": "Hier können nur .zhiqueproj-Projektdateien abgelegt werden. Um eine Videodatei zu importieren, nutze auf diesem Bildschirm die Schaltfläche „Video importieren“.",
 			"couldNotOpenTitle": "Datei konnte nicht geöffnet werden",
 			"couldNotOpenMessage": "Die Projektdatei konnte nicht geöffnet werden. Das darin referenzierte Video wurde möglicherweise verschoben oder gelöscht."
 		}
@@ -178,7 +178,7 @@
 		"detectedLanguage": "Erkannte Sprache: {{language}}",
 		"noAudioTrack": "Keine Audiospur",
 		"noAudioTrackHint": "Dieses Medium hat keine Audiospur — es gibt nichts zu transkribieren.",
-		"mediaUnreadableHint": "Der Ton dieses Mediums konnte nicht gelesen werden. Stelle sicher, dass OpenScreen auf den Ordner zugreifen darf, in dem es liegt, und generiere dann neu.",
+		"mediaUnreadableHint": "Der Ton dieses Mediums konnte nicht gelesen werden. Stelle sicher, dass ZhiQue auf den Ordner zugreifen darf, in dem es liegt, und generiere dann neu.",
 		"noSpeechDetected": "Keine Sprache erkannt"
 	},
 	"exportDialog": {
@@ -209,7 +209,7 @@
 		"exportedVideo": "Video exportiert",
 		"exportedVideoOf": "Video exportiert in",
 		"showInFolder": "Im Ordner anzeigen",
-		"starPrompt": "OpenScreen ist kostenlos und MIT-lizenziert. Ein Stern auf GitHub hilft anderen, es zu finden.",
+		"starPrompt": "ZhiQue ist kostenlos und MIT-lizenziert. Ein Stern auf GitHub hilft anderen, es zu finden.",
 		"starPromptNoThanks": "Nein, danke",
 		"rateOnStore": "Im Microsoft Store bewerten",
 		"exportFailed": "Export fehlgeschlagen",
@@ -296,7 +296,7 @@
 			"disclaimer": "Das Transkript deines Videos wird an den Anbieter gesendet, den du wählst. Es wird nichts geteilt, bevor du einen verbindest."
 		},
 		"authorUser": "Du",
-		"authorAssistant": "OpenScreen",
+		"authorAssistant": "ZhiQue",
 		"rewindToMessage": "Zu dieser Nachricht zurückspulen",
 		"rewindTip": "Zu dieser Nachricht zurückspulen. Spätere Änderungen werden zurückgenommen.",
 		"copyMessage": "Nachricht kopieren",
@@ -439,7 +439,7 @@
 	},
 	"mcpServer": {
 		"title": "MCP-Server",
-		"description": "Erlaube MCP-Clients, die du selbst ausführst, etwa Claude Code oder Codex, die KI-Bearbeitungswerkzeuge für jedes deiner Projekte zu nutzen, nicht nur für das im Editor geöffnete. Sie melden sich mit ihren eigenen Konten an; OpenScreen sieht diese nie.",
+		"description": "Erlaube MCP-Clients, die du selbst ausführst, etwa Claude Code oder Codex, die KI-Bearbeitungswerkzeuge für jedes deiner Projekte zu nutzen, nicht nur für das im Editor geöffnete. Sie melden sich mit ihren eigenen Konten an; ZhiQue sieht diese nie.",
 		"enableLabel": "Server",
 		"enable": "MCP-Server aktivieren",
 		"editsLabel": "MCP-Änderungen",

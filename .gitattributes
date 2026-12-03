@@ -9,6 +9,10 @@
 *.tsx  text eol=lf
 # Vite's SSR hashbang detection requires LF in imported executable modules.
 *.mjs  text eol=lf
+# CI workflow files are read line-by-line by tests (.github/scripts/*.test.mjs);
+# core.autocrlf on Windows rewrote them as CRLF and broke every assertion.
+*.yml  text eol=lf
+*.yaml text eol=lf
 # Same drift, caught on the native helper's build file: an edit from Windows
 # rewrote all 67 lines as CRLF and buried a 22-line change in a 156-line diff.
 CMakeLists.txt text eol=lf

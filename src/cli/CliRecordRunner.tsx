@@ -253,7 +253,7 @@ export function CliRecordRunner() {
 		recorder.cursorCaptureMode,
 	]);
 
-	// A camera that cannot be opened (held by another app, OpenScreen's own HUD among them on
+	// A camera that cannot be opened (held by another app, ZhiQue's own HUD among them on
 	// Linux, or unplugged) turns itself back off in the recorder, which then records without it.
 	// A take asked to have the camera fails instead of reporting success without it (#1303).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: fail is stable
@@ -262,7 +262,7 @@ export function CliRecordRunner() {
 		if (phaseRef.current === "done" || recordingStartedAtRef.current !== null) return;
 		void fail(
 			new Error(
-				"The camera could not be opened: another app is using it (OpenScreen itself, when it is running), or it was disconnected",
+				"The camera could not be opened: another app is using it (ZhiQue itself, when it is running), or it was disconnected",
 			),
 		);
 	}, [requestReady, recorder.webcamEnabled]);

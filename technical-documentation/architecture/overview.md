@@ -67,7 +67,7 @@ flowchart TD
     LLM["LLM provider<br/>electron/ai-edition/deep-agent/chat-model.ts<br/>provider-registry.ts"]
     DSL[["AxcutDocument<br/>src/lib/ai-edition/schema/index.ts<br/>— SSOT —"]]
     Store["useProjectStore<br/>(Zustand, in renderer)"]
-    Disk[(".openscreen JSON<br/>userData/projects/<id>.openscreen<br/>document-service.ts")]
+    Disk[(".zhiqueproj JSON<br/>userData/projects/<id>.zhiqueproj<br/>document-service.ts")]
 
     MT1["Media transcript<br/>(local Whisper)"]
     MT2["Media transcript<br/>(2nd asset / mic)"]
@@ -105,7 +105,7 @@ Read this diagram as two loops:
    projections of the document at a given time/zoom — there is no independent
    "preview state" to desync from the DSL.
 
-Persistence (`useProjectStore` ↔ `.openscreen` file on disk) is a straight
+Persistence (`useProjectStore` ↔ `.zhiqueproj` file on disk) is a straight
 serialize/deserialize of the same shape, not a separate model — see
 [document-model.md](document-model.md#persistence).
 

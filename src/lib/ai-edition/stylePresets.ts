@@ -38,7 +38,9 @@ import {
 	type WebcamMask,
 } from "../projectDefaults";
 
-export const STYLE_PRESET_FILE_EXTENSION = ".openscreenpreset";
+export const STYLE_PRESET_FILE_EXTENSION = ".zhiquepreset";
+/** Upstream's extension. Read and renamed to STYLE_PRESET_FILE_EXTENSION on access. */
+export const LEGACY_STYLE_PRESET_FILE_EXTENSIONS = [".openscreenpreset"];
 export const STYLE_PRESET_FORMAT = "openscreen-style-preset";
 export const STYLE_PRESET_FORMAT_VERSION = 1;
 export const STYLE_PRESET_NAME_MAX_LENGTH = 80;
@@ -489,7 +491,7 @@ export function lookFromLegacyEditor(legacyEditor: unknown): Fields {
 /** Validates a parsed preset file (the JSON value, not the text). */
 export function parseStylePresetFile(json: unknown): StylePresetFile {
 	if (!isRecord(json) || json.format !== STYLE_PRESET_FORMAT) {
-		throw new TypeError("Not an OpenScreen style preset file.");
+		throw new TypeError("Not a ZhiQue style preset file.");
 	}
 	if (json.version !== STYLE_PRESET_FORMAT_VERSION) {
 		throw new TypeError(

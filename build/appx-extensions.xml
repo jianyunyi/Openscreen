@@ -1,6 +1,8 @@
 
-        <uap5:Extension xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5" Category="windows.appExecutionAlias" Executable="app\Openscreen.exe" EntryPoint="Windows.FullTrustApplication">
+        <uap5:Extension xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5" Category="windows.appExecutionAlias" Executable="app\纸雀.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="zhique.exe" />
+            <!-- Compatibility alias for scripts written against the upstream CLI name. -->
             <uap5:ExecutionAlias Alias="openscreen.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>

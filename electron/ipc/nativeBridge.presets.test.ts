@@ -171,9 +171,7 @@ describe("native bridge presets domain", () => {
 		).toMatchObject({
 			ok: true,
 		});
-		expect(electron.showItemInFolder).toHaveBeenCalledWith(
-			path.join(root, "Shown.openscreenpreset"),
-		);
+		expect(electron.showItemInFolder).toHaveBeenCalledWith(path.join(root, "Shown.zhiquepreset"));
 
 		await invoke({ domain: "presets", action: "reveal", payload: { id: "Gone" } });
 		expect(electron.openPath).toHaveBeenCalledWith(path.resolve(root));

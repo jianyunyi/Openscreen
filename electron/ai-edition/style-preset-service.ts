@@ -12,6 +12,7 @@ import path from "node:path";
 import {
 	compareStylePresets,
 	FACTORY_STYLE_PRESET_ID,
+	LEGACY_STYLE_PRESET_FILE_EXTENSIONS,
 	parseStylePresetFile,
 	STYLE_PRESET_FILE_EXTENSION,
 	type StylePreset,
@@ -70,6 +71,35 @@ export class StylePresetService {
 
 	async ensureDirectory(): Promise<void> {
 		await fs.mkdir(this.directory, { recursive: true });
+		await this.migrateLegacyPresetFiles();
+	}
+
+	// Presets written by older builds used upstream's `.openscreenpreset`. Rename them to
+	// the canonical extension so every path built from an id stays valid. A file whose
+	// canonical name already exists is left alone rather than overwritten.
+	private async migrateLegacyPresetFiles(): Promise<void> {
+		let names: string[];
+		try {
+			names = await fs.readdir(this.directory);
+		} catch {
+			return;
+		}
+		for (const name of names) {
+			const legacyExtension = LEGACY_STYLE_PRESET_FILE_EXTENSIONS.find((ext) => name.endsWith(ext));
+			if (!legacyExtension) continue;
+			const base = name.slice(0, -legacyExtension.length);
+			const from = path.join(this.directory, name);
+			const to = path.join(this.directory, `${base}${STYLE_PRESET_FILE_EXTENSION}`);
+			try {
+				await fs.access(to);
+				continue;
+			} catch {
+				// Canonical name is free; rename across.
+			}
+			await renameWithRetry(from, to).catch((error) =>
+				console.warn(`[style-presets] failed to migrate ${from} -> ${to}:`, error),
+			);
+		}
 	}
 
 	/**
@@ -236,10 +266,28 @@ export class StylePresetService {
 		try {
 			[raw, { mtime }] = await Promise.all([fs.readFile(filePath, "utf8"), fs.stat(filePath)]);
 		} catch (error) {
-			if (isMissing(error)) {
+			if (!isMissing(error)) throw error;
+			// Migration renames legacy files, but a read-only folder or a manual copy can
+			// leave one behind; read it rather than report the preset missing.
+			let legacyRaw: string | null = null;
+			let legacyMtime: Date | null = null;
+			for (const ext of LEGACY_STYLE_PRESET_FILE_EXTENSIONS) {
+				const legacyPath = path.join(this.directory, `${id}${ext}`);
+				try {
+					[legacyRaw, { mtime: legacyMtime }] = await Promise.all([
+						fs.readFile(legacyPath, "utf8"),
+						fs.stat(legacyPath),
+					]);
+					break;
+				} catch {
+					// Try the next legacy extension.
+				}
+			}
+			if (legacyRaw === null || legacyMtime === null) {
 				throw new StylePresetError("NOT_FOUND", `Style preset not found: ${id}`);
 			}
-			throw error;
+			raw = legacyRaw;
+			mtime = legacyMtime;
 		}
 		const file = parseStylePresetFile(JSON.parse(raw));
 		return { id, name: file.name, updatedAt: mtime.toISOString(), appearance: file.appearance };
@@ -259,8 +307,11 @@ export class StylePresetService {
 		const presets: StylePreset[] = [];
 		for (const name of names) {
 			// The temp files of an interrupted write end in `.tmp-…`, so they never match.
-			if (!name.endsWith(STYLE_PRESET_FILE_EXTENSION)) continue;
-			const id = name.slice(0, -STYLE_PRESET_FILE_EXTENSION.length);
+			const extension = [STYLE_PRESET_FILE_EXTENSION, ...LEGACY_STYLE_PRESET_FILE_EXTENSIONS].find(
+				(ext) => name.endsWith(ext),
+			);
+			if (!extension) continue;
+			const id = name.slice(0, -extension.length);
 			ids.push(id);
 			try {
 				presets.push(await this.read(id));

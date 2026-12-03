@@ -124,7 +124,10 @@ export function EditorEmptyState({
 			setIsDraggingOver(false);
 			const files = Array.from(e.dataTransfer.files);
 			if (files.length === 0) return;
-			const projectFile = files.find((f) => f.name.endsWith(".openscreen"));
+			// New projects use `.zhiqueproj`; `.openscreen` / `.axcut` still open from older builds.
+			const projectFile = files.find((f) =>
+				[".zhiqueproj", ".openscreen", ".axcut"].some((ext) => f.name.endsWith(ext)),
+			);
 			if (!projectFile) {
 				setDropError("unsupported-format");
 				return;

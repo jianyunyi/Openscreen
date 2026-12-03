@@ -101,7 +101,7 @@ describe("AiEditionService — deleting a project's recordings", () => {
 
 	it("removes no recording when the project file cannot be deleted", async () => {
 		// A directory in the way makes moving the project file aside fail.
-		await fs.mkdir(path.join(root, "projects", `${projectId}.openscreen.deleting`));
+		await fs.mkdir(path.join(root, "projects", `${projectId}.zhiqueproj.deleting`));
 
 		const result = await service().deleteProject(projectId, "trash");
 		expect(result).toMatchObject({ success: false });

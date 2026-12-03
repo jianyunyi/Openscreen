@@ -1,42 +1,43 @@
-# OpenScreen Roadmap
+# 纸雀 (ZhiQue) 产品路线图
 
-Record → Edit → Export. The priority is reliable recording and editing on Windows, macOS and Linux, with a simple workflow and a free, open-source app.
+纸雀是基于 [OpenScreen](https://github.com/getopenscreen/openscreen)（MIT）二次开发的中文创作向录屏剪辑工具。路线图围绕三件事展开：**创作者工作流、中文与国风内容能力、商业化闭环**。日期为规划目标，不代表承诺。
 
-Updated 2026-10-27. Work below has no fixed release date. Follow the linked issues and PRs for its current status.
+更新于 2026-12-03。
 
-## Current exploration: MCP and Off-Menu
+## 已完成
 
-MCP and Off-Menu are the direction we are exploring: let an agent carry a demo from recording to export, and create effects beyond the editor's built-in controls.
-
-- **MCP:** improve how agents record, inspect, edit and export projects, with clear progress, useful errors and control over their changes.
-- **Off-Menu:** explore agent-written visual effects inside the editor. Start with effects that respond to the footage, cursor and clicks, keep their settings editable, and use the same rendering path for preview and export.
-
-Real demo workflows will guide what we extend next. See the [MCP guide](https://getopenscreen.com/docs/ai-editing/) and [Off-Menu effects](https://getopenscreen.com/docs/effects/) for the approach.
-
-## Planned work
-
-- **Long projects:** stream audio exports to reduce memory use ([#1385](https://github.com/getopenscreen/openscreen/issues/1385)).
-- **Agent visibility:** show execution steps and make token costs easier to understand and measure ([#1169](https://github.com/getopenscreen/openscreen/issues/1169), [#1096](https://github.com/getopenscreen/openscreen/issues/1096)).
-- **Subtitle import:** bring existing SRT files into the transcript, with clear rules for timestamps and existing text ([#1365](https://github.com/getopenscreen/openscreen/issues/1365)).
-- **Video layouts:** explore multiple video layers and split-screen editing ([#1316](https://github.com/getopenscreen/openscreen/issues/1316)).
-
-## Work in progress
-
-Open proposals and fixes under review:
-
-| Area | Work |
+| 领域 | 内容 |
 | --- | --- |
-| Recording | [Camera-only recording](https://github.com/getopenscreen/openscreen/pull/1398), [floating camera preview](https://github.com/getopenscreen/openscreen/pull/1288), [macOS echo cancellation](https://github.com/getopenscreen/openscreen/pull/1265) |
-| Capture compatibility | [Direct X11 capture](https://github.com/getopenscreen/openscreen/pull/1328), [Windows capture fallback](https://github.com/getopenscreen/openscreen/pull/1254) |
-| Editing | [Precise crop controls](https://github.com/getopenscreen/openscreen/pull/1389), [green-screen chroma key](https://github.com/getopenscreen/openscreen/pull/1321) |
-| Storage | [Manage and delete recordings](https://github.com/getopenscreen/openscreen/pull/1382), [delete recordings with their project](https://github.com/getopenscreen/openscreen/pull/1381) |
-| Agents | [Per-turn token usage](https://github.com/getopenscreen/openscreen/pull/1177), [MCP waiting for a user-controlled recording](https://github.com/getopenscreen/openscreen/pull/1369) |
-| Diagnostics | [Persistent application logs](https://github.com/getopenscreen/openscreen/pull/1331) |
+| 商业化 | Cloudflare Worker：试用码签发、支付回调发码、吊销、订单查询、设备绑定（最多 2 台） |
+| 商业化 | 客户端 Ed25519 离线验签 + 联网设备核验；免费版水印与每日 AI 额度 |
+| AI | 托管 AI 网关（模型白名单、token 上限、每日额度）、自备 Key 模式 |
+| 品牌 | 纸雀品牌、中文官网、中文界面、发布与自动更新链路 |
+| 安全 | R2 上传专用令牌、CORS 白名单、模型镜像白名单、限流 |
 
-Recording and preview issues remain a priority:
+## 进行中
 
-- **Windows:** [capture access denied](https://github.com/getopenscreen/openscreen/issues/1247), [recording bar input](https://github.com/getopenscreen/openscreen/issues/1203).
-- **macOS:** [permission warnings](https://github.com/getopenscreen/openscreen/issues/1196), [corrupted MOV preview](https://github.com/getopenscreen/openscreen/issues/1390).
-- **Linux:** [AMD capture crashes](https://github.com/getopenscreen/openscreen/issues/1340), [niri/NVIDIA capture](https://github.com/getopenscreen/openscreen/issues/1244), [missing recording controls on KDE](https://github.com/getopenscreen/openscreen/issues/1101).
+- **品牌解耦**：用户可见文案与构建元数据已切换到纸雀；项目文件扩展名、CLI 命令名的迁移与兼容层仍在推进。
+- **设备管理**：自助解绑（订单号 + 邮箱）、管理员重置接口，解决换机后名额被占用的问题。
+- **官网购买入口**：价格页目前只引流到试用表单，需要接入真实支付链接。
+- **活动计费**：AI 额度从 KV 计数迁移到强一致的存储（Durable Objects），避免免费额度被绕过。
 
-Follow the [open issues](https://github.com/getopenscreen/openscreen/issues) or suggest a direction on [Discord](https://getopenscreen.com/discord).
+## 规划中
+
+### 创作工作流
+- **模板系统**：平台预设（小红书 / B站 / 抖音）与风格模板，一键套用画框、字幕样式、转场与 BGM。
+- **国风视觉**：水墨、印章、卷轴等原生合成器效果，GPU 渲染、预览与导出同一路径。
+- **智能剪辑**：基于鼠标轨迹、语音与窗口切换的内容分析，推荐剪辑点、缩放与标注位置。
+- **中文创作辅助**：本地中文语音识别优化、口语词清理、智能断句；标题、描述与标签生成。
+
+### 平台与体验
+- **macOS / Linux 发布**：补全更新源、签名与打包链路，目前仅发布 Windows x64。
+- **正式代码签名证书**：替换自签证书，消除 SmartScreen 拦截。
+- **性能**：长项目音频流式导出、低配设备预览降级策略。
+
+### 生态
+- **模板市场**：创作者上传与分享模板，官方审核与分成。
+- **团队版**：多设备授权、集中管理与协作审阅。
+
+## 与上游的关系
+
+纸雀持续跟踪上游的录制与合成修复，但不再把上游路线图（MCP、Off-Menu 等探索性方向）当作自己的优先级。上游的新功能在评估后按需移植，移植时保留原作者版权声明。
