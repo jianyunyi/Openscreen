@@ -21,6 +21,8 @@ import {
 	Undo2,
 	Video,
 	Volume2,
+	ZoomIn,
+	ZoomOut,
 } from "lucide-react";
 import { motion } from "motion/react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -73,7 +75,22 @@ interface MomoTimelineProps {
 	onAddTextOverlay?: () => void;
 }
 
-const MAJOR_MARKS = Array.from({ length: 17 }, (_, i) => i * 5);
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 6;
+const clampZoom = (z: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(z.toFixed(2))));
+
+function buildRulerMarks(maxSec: number, zoom: number): number[] {
+	const safe = Math.max(1, maxSec);
+	const targetTicks = Math.max(6, Math.min(28, Math.round(12 * zoom)));
+	const rawStep = safe / targetTicks;
+	const candidates = [0.5, 1, 2, 5, 10, 15, 30, 60, 120];
+	const step = candidates.find((c) => c >= rawStep) ?? 120;
+	const marks: number[] = [];
+	for (let t = 0; t <= safe + 0.001; t += step) {
+		marks.push(Number(t.toFixed(1)));
+	}
+	return marks;
+}
 
 const AudioWaveSvg: React.FC<{ seed: number; active: boolean }> = React.memo(({ seed, active }) => {
 	const pathD = useMemo(() => {
@@ -157,8 +174,14 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 		onAddTextOverlay,
 	}) => {
 		const laneRef = useRef<HTMLDivElement>(null);
+		const scrollContainerRef = useRef<HTMLDivElement>(null);
 		const menuRef = useRef<HTMLDivElement>(null);
 		const draggingRef = useRef(false);
+		const [zoomLevel, setZoomLevel] = useState<number>(() => (compactZoom ? 1.8 : 1));
+
+		useEffect(() => {
+			setZoomLevel(compactZoom ? 1.8 : 1);
+		}, [compactZoom]);
 		const [dragPreview, setDragPreview] = useState<{
 			kind: "video" | "audio" | "overlay";
 			id: string;
@@ -295,6 +318,14 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 
 		const safeMax = Math.max(1, maxSeconds);
 		const pct = (sec: number) => `${(Math.max(0, Math.min(safeMax, sec)) / safeMax) * 100}%`;
+		const rulerMarks = useMemo(() => buildRulerMarks(safeMax, zoomLevel), [safeMax, zoomLevel]);
+
+		const handleWheelZoom = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
+			if (!e.ctrlKey && !e.metaKey) return;
+			e.preventDefault();
+			const factor = e.deltaY < 0 ? 1.15 : 0.87;
+			setZoomLevel((prev) => clampZoom(prev * factor));
+		}, []);
 
 		return (
 			<section
@@ -395,7 +426,7 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 						</button>
 					</div>
 
-					{/* Right: Delete, Fit/Zoom, More */}
+					{/* Right: Delete, Custom Zoom Controls, Fit/Reset */}
 					<div className="flex items-center gap-1.5">
 						<button
 							type="button"
@@ -407,17 +438,64 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 						>
 							<Trash2 className="w-4 h-4" strokeWidth={1.7} />
 						</button>
+						<div
+							className="flex items-center gap-1 px-2 py-1 rounded-full bg-[#191B1F] border border-white/[0.06]"
+							aria-label="时间轴自定义缩放"
+						>
+							<button
+								type="button"
+								onClick={() => setZoomLevel((z) => clampZoom(z - 0.25))}
+								disabled={zoomLevel <= MIN_ZOOM}
+								title="缩小时间轴"
+								aria-label="缩小时间轴"
+								className="momo-btn w-6 h-6 rounded-full flex items-center justify-center text-[#A0A4AC] hover:text-white disabled:opacity-30"
+							>
+								<ZoomOut className="w-3.5 h-3.5" strokeWidth={1.8} />
+							</button>
+							<input
+								type="range"
+								min={MIN_ZOOM}
+								max={MAX_ZOOM}
+								step={0.05}
+								value={zoomLevel}
+								onChange={(e) => setZoomLevel(clampZoom(Number(e.target.value)))}
+								aria-label="时间轴缩放比例"
+								title="拖拽调整时间轴缩放（也可 Ctrl + 滚轮缩放）"
+								className="w-20 accent-[#B9E2FA] cursor-pointer h-1"
+							/>
+							<button
+								type="button"
+								onClick={() => setZoomLevel((z) => clampZoom(z + 0.25))}
+								disabled={zoomLevel >= MAX_ZOOM}
+								title="放大时间轴"
+								aria-label="放大时间轴"
+								className="momo-btn w-6 h-6 rounded-full flex items-center justify-center text-[#A0A4AC] hover:text-white disabled:opacity-30"
+							>
+								<ZoomIn className="w-3.5 h-3.5" strokeWidth={1.8} />
+							</button>
+							<button
+								type="button"
+								onClick={() => setZoomLevel(1)}
+								title="重置为 100% 适配窗口"
+								className="font-mono text-[10.5px] text-[#C8CCD4] hover:text-[#B9E2FA] tabular-nums px-1 min-w-[38px] text-center"
+							>
+								{Math.round(zoomLevel * 100)}%
+							</button>
+						</div>
 						<button
 							type="button"
-							onClick={onToggleCompactZoom}
-							title={compactZoom ? "展开时间轴比例" : "适配窗口宽度"}
+							onClick={() => {
+								setZoomLevel((z) => (Math.abs(z - 1) > 0.05 ? 1 : 1.8));
+								onToggleCompactZoom();
+							}}
+							title={Math.abs(zoomLevel - 1) > 0.05 ? "适配窗口宽度 (100%)" : "快速放大 (180%)"}
 							aria-label="切换时间轴缩放"
 							className="momo-btn w-8 h-8 rounded-full flex items-center justify-center text-[#A0A4AC] hover:text-white hover:bg-[#23252A]"
 						>
-							{compactZoom ? (
-								<Maximize2 className="w-4 h-4" strokeWidth={1.7} />
-							) : (
+							{Math.abs(zoomLevel - 1) > 0.05 ? (
 								<Minimize2 className="w-4 h-4" strokeWidth={1.7} />
+							) : (
+								<Maximize2 className="w-4 h-4" strokeWidth={1.7} />
 							)}
 						</button>
 						<button
@@ -452,7 +530,11 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 					</div>
 
 					{/* Center Interactive Scrubbable Lanes */}
-					<div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden flex">
+					<div
+						ref={scrollContainerRef}
+						onWheel={handleWheelZoom}
+						className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden flex"
+					>
 						<div
 							ref={laneRef}
 							onPointerDown={handlePointerDown}
@@ -462,16 +544,15 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 								seekAtClientX(e.clientX);
 								openContextMenu(e, "lane");
 							}}
-							className={`relative flex flex-col justify-between cursor-ew-resize shrink-0 ${
-								compactZoom ? "w-[180%]" : "w-full"
-							}`}
+							style={{ width: `${Math.round(zoomLevel * 100)}%`, minWidth: "100%" }}
+							className="relative flex flex-col justify-between cursor-ew-resize shrink-0"
 						>
 							{/* Dotted Time Ruler */}
 							<div className="h-[22px] flex items-center justify-between text-[10.5px] font-mono tabular-nums text-[#8A8E96] relative">
-								{MAJOR_MARKS.map((sec, idx) => (
+								{rulerMarks.map((sec, idx) => (
 									<React.Fragment key={sec}>
 										<span className="shrink-0">{sec}s</span>
-										{idx < MAJOR_MARKS.length - 1 && (
+										{idx < rulerMarks.length - 1 && (
 											<span
 												aria-hidden="true"
 												className="flex-1 flex items-center justify-evenly px-1 text-[#4B4E55] text-[8px] leading-none"
