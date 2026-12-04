@@ -1,7 +1,7 @@
 {
 	"name": "zhique-studio",
 	"private": true,
-	"version": "2.2.4",
+	"version": "2.2.5",
 	"description": "纸雀 · AI 驱动屏幕录制与产品演示快剪桌面应用",
 	"homepage": "https://zhique.us.ci/",
 	"license": "MIT",
