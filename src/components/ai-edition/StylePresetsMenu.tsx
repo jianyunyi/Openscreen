@@ -13,6 +13,7 @@ import { type KeyboardEvent, useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useScopedT } from "@/contexts/I18nContext";
+import { getBuiltInStyleTemplates, templateCategoryLabel } from "@/lib/ai-edition/builtinTemplates";
 import { getEditorSettings, patchEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { useEditorSettings } from "@/lib/ai-edition/store/useEditorSettings";
@@ -28,6 +29,7 @@ import {
 	stylePresetAppearanceFromSettings,
 	stylePresetPatch,
 } from "@/lib/ai-edition/stylePresetsEditor";
+import { pick, useIsZh } from "@/lib/commercial/brandCopy";
 import {
 	isNativeCompositorActive,
 	isStylePresetNameTakenError,
@@ -129,6 +131,8 @@ function NameForm({
 export function StylePresetsMenu() {
 	const ts = useScopedT("settings");
 	const tc = useScopedT("common");
+	const isZh = useIsZh();
+	const builtInTemplates = getBuiltInStyleTemplates();
 	const { settings, set, hasDocument } = useEditorSettings();
 
 	const [open, setOpen] = useState(false);
@@ -187,7 +191,9 @@ export function StylePresetsMenu() {
 		? FACTORY_STYLE_PRESET_ID
 		: (presets.find(
 				(preset) => preset.id !== renamingId && sameStylePresetLook(preset.appearance, current),
-			)?.id ?? null);
+			)?.id ??
+			builtInTemplates.find((tpl) => sameStylePresetLook(tpl.appearance, current))?.id ??
+			null);
 
 	const apply = async (appearance: StylePresetAppearance, name: string) => {
 		setOpen(false);
@@ -483,6 +489,32 @@ export function StylePresetsMenu() {
 					) : (
 						presets.map(renderUserPreset)
 					)}
+					<div className={styles.presetDivider} />
+					<div className={styles.actionMenuGroup}>
+						{pick(isZh, "内置模板", "Built-in Templates")}
+					</div>
+					{builtInTemplates.map((tpl) => {
+						const active = activeId === tpl.id;
+						const label = isZh ? tpl.nameZh : tpl.nameEn;
+						return (
+							<button
+								type="button"
+								role="menuitemradio"
+								aria-checked={active}
+								key={tpl.id}
+								className={rowClass(active)}
+								onClick={() => void apply(tpl.appearance, label)}
+							>
+								<span className={styles.presetCheck} aria-hidden="true">
+									{active ? <Check size={12} /> : null}
+								</span>
+								<span className={styles.actionMenuMain}>{label}</span>
+								<span className={styles.actionMenuCount}>
+									{templateCategoryLabel(tpl.template.category, isZh)}
+								</span>
+							</button>
+						);
+					})}
 					<div className={styles.presetDivider} />
 					{mode.kind === "create" ? (
 						<NameForm

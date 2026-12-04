@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CURSOR_KIND_IDS } from "../cursor/cursorThemes";
 import { DEFAULT_PROJECT_APPEARANCE } from "../projectDefaults";
+import { getBuiltInStyleTemplates } from "./builtinTemplates";
 import {
 	parseStylePresetAppearance,
 	parseStylePresetFile,
@@ -328,14 +329,35 @@ describe("preset names", () => {
 });
 
 describe("preset file format", () => {
-	it("round-trips through serialize and parse", () => {
+	it("round-trips v1 presets without template metadata", () => {
 		const text = serializeStylePresetFile({ name: " Studio ", appearance: appearance() });
 		const parsed = parseStylePresetFile(JSON.parse(text));
 		expect(parsed).toEqual({
 			format: STYLE_PRESET_FORMAT,
-			version: STYLE_PRESET_FORMAT_VERSION,
+			version: 1,
 			name: "Studio",
 			appearance: appearance(),
+		});
+	});
+
+	it("writes v2 only when template metadata is present and round-trips it", () => {
+		const template = {
+			category: "guofeng" as const,
+			tags: ["ink", "paper"],
+			recommendedPlatforms: ["xiaohongshu" as const],
+		};
+		const text = serializeStylePresetFile({
+			name: "Ink Classic",
+			appearance: appearance(),
+			template,
+		});
+		const parsed = parseStylePresetFile(JSON.parse(text));
+		expect(parsed).toEqual({
+			format: STYLE_PRESET_FORMAT,
+			version: STYLE_PRESET_FORMAT_VERSION,
+			name: "Ink Classic",
+			appearance: appearance(),
+			template,
 		});
 	});
 
@@ -346,10 +368,27 @@ describe("preset file format", () => {
 		expect(() =>
 			parseStylePresetFile({
 				format: STYLE_PRESET_FORMAT,
-				version: 2,
+				version: 3,
 				name: "x",
 				appearance: appearance(),
 			}),
-		).toThrow(/version 2/);
+		).toThrow(/version 3/);
+	});
+
+	it("provides valid read-only built-in templates", () => {
+		const templates = getBuiltInStyleTemplates();
+		expect(templates.length).toBeGreaterThanOrEqual(4);
+		for (const tpl of templates) {
+			expect(tpl.id.startsWith("builtin-")).toBe(true);
+			expect(tpl.template.tags.length).toBeGreaterThan(0);
+			const serialized = serializeStylePresetFile({
+				name: tpl.nameZh,
+				appearance: tpl.appearance,
+				template: tpl.template,
+			});
+			const parsed = parseStylePresetFile(JSON.parse(serialized));
+			expect(parsed.version).toBe(2);
+			expect(parsed.template?.category).toBe(tpl.template.category);
+		}
 	});
 });

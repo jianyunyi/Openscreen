@@ -25,6 +25,7 @@ import {
 	DEFAULT_CURSOR_THEME_ID,
 	readCursorAsArrow,
 } from "../cursor/cursorThemes";
+import type { PlatformId } from "../export/platformPresets";
 import {
 	clampToBound,
 	DEFAULT_PROJECT_APPEARANCE,
@@ -42,7 +43,20 @@ export const STYLE_PRESET_FILE_EXTENSION = ".zhiquepreset";
 /** Upstream's extension. Read and renamed to STYLE_PRESET_FILE_EXTENSION on access. */
 export const LEGACY_STYLE_PRESET_FILE_EXTENSIONS = [".openscreenpreset"];
 export const STYLE_PRESET_FORMAT = "openscreen-style-preset";
-export const STYLE_PRESET_FORMAT_VERSION = 1;
+export const STYLE_PRESET_FORMAT_VERSION = 2;
+export const STYLE_PRESET_TEMPLATE_CATEGORIES = [
+	"guofeng",
+	"tech",
+	"minimal",
+	"education",
+] as const;
+export type StylePresetTemplateCategory = (typeof STYLE_PRESET_TEMPLATE_CATEGORIES)[number];
+
+export interface StylePresetTemplateMeta {
+	category: StylePresetTemplateCategory;
+	tags: string[];
+	recommendedPlatforms?: PlatformId[];
+}
 export const STYLE_PRESET_NAME_MAX_LENGTH = 80;
 /** Reserved for the built-in row; a user preset must never resolve to this file id. */
 export const FACTORY_STYLE_PRESET_ID = "openscreen-factory";
@@ -89,13 +103,18 @@ export interface StylePreset {
 	appearance: StylePresetAppearance;
 	/** Set by `list` on the preset a new project starts from. */
 	forNewProjects?: boolean;
+	/** Optional v2 template metadata. */
+	template?: StylePresetTemplateMeta;
+	/** True for read-only built-in templates bundled with the app. */
+	builtIn?: boolean;
 }
 
 export interface StylePresetFile {
 	format: typeof STYLE_PRESET_FORMAT;
-	version: typeof STYLE_PRESET_FORMAT_VERSION;
+	version: 1 | 2;
 	name: string;
 	appearance: StylePresetAppearance;
+	template?: StylePresetTemplateMeta;
 }
 
 // Local copies of renderer enums: the modules that own them import through `@/`, which
@@ -399,15 +418,57 @@ export function compareStylePresets(a: StylePreset, b: StylePreset): number {
 	);
 }
 
+const TEMPLATE_PLATFORMS = [
+	"xiaohongshu",
+	"bilibili",
+	"douyin",
+] as const satisfies readonly PlatformId[];
+
+export function parseStylePresetTemplateMeta(value: unknown): StylePresetTemplateMeta {
+	if (!isRecord(value)) {
+		throw new TypeError("Style preset template metadata must be an object.");
+	}
+	if (
+		typeof value.category !== "string" ||
+		!(STYLE_PRESET_TEMPLATE_CATEGORIES as readonly string[]).includes(value.category)
+	) {
+		throw new TypeError(`Invalid style preset template category: ${String(value.category)}.`);
+	}
+	if (!Array.isArray(value.tags) || value.tags.some((tag) => typeof tag !== "string")) {
+		throw new TypeError("Style preset template tags must be an array of strings.");
+	}
+	let recommendedPlatforms: PlatformId[] | undefined;
+	if (value.recommendedPlatforms !== undefined) {
+		if (
+			!Array.isArray(value.recommendedPlatforms) ||
+			value.recommendedPlatforms.some(
+				(p) => typeof p !== "string" || !(TEMPLATE_PLATFORMS as readonly string[]).includes(p),
+			)
+		) {
+			throw new TypeError("Invalid style preset template recommendedPlatforms.");
+		}
+		recommendedPlatforms = [...(value.recommendedPlatforms as PlatformId[])];
+	}
+	return {
+		category: value.category as StylePresetTemplateCategory,
+		tags: value.tags.map((t) => t.trim()).filter(Boolean),
+		...(recommendedPlatforms ? { recommendedPlatforms } : {}),
+	};
+}
+
 export function serializeStylePresetFile(input: {
 	name: string;
 	appearance: StylePresetAppearance;
+	template?: StylePresetTemplateMeta;
 }): string {
+	const template = input.template ? parseStylePresetTemplateMeta(input.template) : undefined;
 	const file: StylePresetFile = {
 		format: STYLE_PRESET_FORMAT,
-		version: STYLE_PRESET_FORMAT_VERSION,
+		// Write v2 only when template metadata is present; keep v1 for ordinary user presets.
+		version: template ? 2 : 1,
 		name: sanitizeStylePresetName(input.name),
 		appearance: parseStylePresetAppearance(input.appearance),
+		...(template ? { template } : {}),
 	};
 	return `${JSON.stringify(file, null, 2)}\n`;
 }
@@ -493,18 +554,23 @@ export function parseStylePresetFile(json: unknown): StylePresetFile {
 	if (!isRecord(json) || json.format !== STYLE_PRESET_FORMAT) {
 		throw new TypeError("Not a ZhiQue style preset file.");
 	}
-	if (json.version !== STYLE_PRESET_FORMAT_VERSION) {
+	if (json.version !== 1 && json.version !== STYLE_PRESET_FORMAT_VERSION) {
 		throw new TypeError(
-			`Unsupported style preset version ${String(json.version)} (this build reads version ${STYLE_PRESET_FORMAT_VERSION}).`,
+			`Unsupported style preset version ${String(json.version)} (this build reads versions 1 and ${STYLE_PRESET_FORMAT_VERSION}).`,
 		);
 	}
 	if (typeof json.name !== "string") {
 		throw new TypeError("Style preset name must be a string.");
 	}
+	const template =
+		json.version === 2 && json.template !== undefined
+			? parseStylePresetTemplateMeta(json.template)
+			: undefined;
 	return {
 		format: STYLE_PRESET_FORMAT,
-		version: STYLE_PRESET_FORMAT_VERSION,
+		version: json.version,
 		name: sanitizeStylePresetName(json.name),
 		appearance: parseStylePresetAppearance(json.appearance),
+		...(template ? { template } : {}),
 	};
 }

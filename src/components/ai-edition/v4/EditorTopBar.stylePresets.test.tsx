@@ -163,7 +163,14 @@ describe("Presets menu in the editor top bar", () => {
 		renderPane();
 		const menu = await openMenu();
 		const rows = within(menu).getAllByRole("menuitemradio");
-		expect(rows.map((row) => row.textContent)).toEqual(["ZhiQueBuilt-in", "Warm"]);
+		expect(rows.map((row) => row.textContent)).toEqual([
+			"ZhiQueBuilt-in",
+			"Warm",
+			"Ink ClassicInk",
+			"Tech DarkTech",
+			"Minimal WhiteMinimal",
+			"Tutorial CleanEdu",
+		]);
 		expect(state.presets.list).toHaveBeenCalledTimes(1);
 		// The built-in row manages nothing: only the saved one has a "⋯".
 		expect(screen.getAllByRole("button", { name: /^More actions for/ })).toHaveLength(1);
