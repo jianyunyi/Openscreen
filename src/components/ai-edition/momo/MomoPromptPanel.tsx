@@ -1,6 +1,7 @@
 import { Check, Mic, Plus, Send } from "lucide-react";
 import { motion } from "motion/react";
 import React, { useState } from "react";
+import { PLATFORM_PRESETS, type PlatformId } from "@/lib/export/platformPresets";
 import { AiSkillsBar } from "../AiSkillsBar";
 import { AI_SAMPLE_PROMPTS } from "./studioData";
 import type { AspectFormat, GenerationMode, QualityTier } from "./types";
@@ -21,6 +22,11 @@ interface MomoPromptPanelProps {
 
 const FORMATS: AspectFormat[] = ["9:16", "3:4", "1:1", "4:3", "16:9"];
 const QUALITIES: QualityTier[] = ["720p", "1080p", "4K · 专业版"];
+const PLATFORM_LABELS: Record<PlatformId, string> = {
+	xiaohongshu: "小红书",
+	bilibili: "B站",
+	douyin: "抖音",
+};
 
 export const MomoPromptPanel: React.FC<MomoPromptPanelProps> = React.memo(
 	({
@@ -163,6 +169,38 @@ export const MomoPromptPanel: React.FC<MomoPromptPanelProps> = React.memo(
 						>
 							<Send className="w-4 h-4 -translate-x-[0.5px] translate-y-[0.5px]" strokeWidth={2} />
 						</button>
+					</div>
+				</div>
+
+				{/* Platform Presets Row */}
+				<div className="flex flex-col gap-2">
+					<span className="text-[13px] font-medium text-[#ECEFF2] px-0.5">平台预设</span>
+					<div className="grid grid-cols-3 gap-1.5" role="group" aria-label="平台一键预设">
+						{PLATFORM_PRESETS.map((preset) => {
+							const active = format === preset.aspectRatio && quality === "1080p";
+							return (
+								<button
+									key={preset.id}
+									type="button"
+									onClick={() => {
+										if (["9:16", "3:4", "1:1", "4:3", "16:9"].includes(preset.aspectRatio)) {
+											onChangeFormat(preset.aspectRatio as AspectFormat);
+										}
+										onChangeQuality("1080p");
+										onNotify(
+											`已切换为「${PLATFORM_LABELS[preset.id]}」预设（${preset.aspectRatio} · 1080p · 60fps）`,
+										);
+									}}
+									className={`momo-btn relative h-9 rounded-[11px] text-[11.5px] flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA] ${
+										active
+											? "bg-[#27292D] text-[#F2F4F7] font-medium ring-1 ring-[#B9E2FA]/60"
+											: "bg-[#1C1D20] text-[#9A9EA6] hover:bg-[#232529] hover:text-[#ECEFF2]"
+									}`}
+								>
+									<span>{PLATFORM_LABELS[preset.id]}</span>
+								</button>
+							);
+						})}
 					</div>
 				</div>
 

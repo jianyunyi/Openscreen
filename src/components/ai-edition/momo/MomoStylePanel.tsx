@@ -2,6 +2,15 @@ import { Check, ImagePlus, Search, X } from "lucide-react";
 import { motion } from "motion/react";
 import React, { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+	type BuiltInStyleTemplate,
+	getBuiltInStyleTemplates,
+} from "@/lib/ai-edition/builtinTemplates";
+import {
+	GUOFENG_INK_OUTLINE_ID,
+	GUOFENG_PAPER_TEXTURE_ID,
+	type GuofengEffectId,
+} from "@/lib/ai-edition/guofengEffects";
 import { wallpaperStyle } from "@/lib/wallpaper";
 import { isSupportedBackgroundImage } from "../RightPanes";
 import { ResilientImage } from "./ResilientImage";
@@ -15,6 +24,10 @@ interface MomoStylePanelProps {
 	previewThumbnail?: string;
 	wallpaper?: string;
 	onChangeWallpaper?: (wallpaper: string) => void;
+	onApplyTemplate?: (tpl: BuiltInStyleTemplate) => void;
+	onApplyGuofengEffect?: (effectId: GuofengEffectId, label: string) => void;
+	onAddSeal?: () => void;
+	onClearGuofeng?: () => void;
 }
 
 export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
@@ -26,9 +39,16 @@ export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
 		previewThumbnail,
 		wallpaper = "#0F1115",
 		onChangeWallpaper,
+		onApplyTemplate,
+		onApplyGuofengEffect,
+		onAddSeal,
+		onClearGuofeng,
 	}) => {
 		const [searchQuery, setSearchQuery] = useState("");
+		const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
+		const [activeEffectId, setActiveEffectId] = useState<string | null>(null);
 		const coverInputRef = useRef<HTMLInputElement | null>(null);
+		const builtInTemplates = useMemo(() => getBuiltInStyleTemplates(), []);
 		const q = searchQuery.trim().toLowerCase();
 
 		const filteredStyles = useMemo(
@@ -221,6 +241,96 @@ export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
 						/>
 					</div>
 				)}
+
+				{/* Built-in Templates (M2.2) */}
+				<div className="flex flex-col gap-2 pt-1 border-t border-white/[0.06]">
+					<h2 className="text-[13px] font-medium text-[#ECEFF2] px-1">内置模板</h2>
+					<div className="grid grid-cols-2 gap-1.5">
+						{builtInTemplates.map((tpl) => {
+							const active = activeTemplateId === tpl.id;
+							return (
+								<button
+									key={tpl.id}
+									type="button"
+									onClick={() => {
+										setActiveTemplateId(tpl.id);
+										onApplyTemplate?.(tpl);
+									}}
+									className={`momo-btn h-8 px-2.5 rounded-[10px] text-[11.5px] flex items-center justify-center truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA] ${
+										active
+											? "bg-[#27292D] text-[#F2F4F7] font-medium ring-1 ring-[#B9E2FA]/60"
+											: "bg-[#1C1D20] text-[#9A9EA6] hover:bg-[#232529] hover:text-[#ECEFF2]"
+									}`}
+								>
+									{tpl.nameZh}
+								</button>
+							);
+						})}
+					</div>
+				</div>
+
+				{/* Guofeng Effects (M2.3) */}
+				<div className="flex flex-col gap-2 pt-1 border-t border-white/[0.06]">
+					<div className="flex items-center justify-between px-1">
+						<h2 className="text-[13px] font-medium text-[#ECEFF2]">国风效果</h2>
+						{activeEffectId && (
+							<button
+								type="button"
+								onClick={() => {
+									setActiveEffectId(null);
+									onClearGuofeng?.();
+								}}
+								className="text-[11px] text-[#9A9EA6] hover:text-white"
+							>
+								关闭
+							</button>
+						)}
+					</div>
+					<div className="grid grid-cols-3 gap-1.5">
+						<button
+							type="button"
+							onClick={() => {
+								setActiveEffectId(GUOFENG_INK_OUTLINE_ID);
+								onApplyGuofengEffect?.(GUOFENG_INK_OUTLINE_ID, "水墨描边");
+							}}
+							className={`momo-btn h-8 px-1.5 rounded-[10px] text-[11px] flex items-center justify-center truncate ${
+								activeEffectId === GUOFENG_INK_OUTLINE_ID
+									? "bg-[#27292D] text-[#F2F4F7] font-medium ring-1 ring-[#B9E2FA]/60"
+									: "bg-[#1C1D20] text-[#9A9EA6] hover:bg-[#232529] hover:text-[#ECEFF2]"
+							}`}
+						>
+							水墨描边
+						</button>
+						<button
+							type="button"
+							onClick={() => {
+								setActiveEffectId(GUOFENG_PAPER_TEXTURE_ID);
+								onApplyGuofengEffect?.(GUOFENG_PAPER_TEXTURE_ID, "纸张纹理");
+							}}
+							className={`momo-btn h-8 px-1.5 rounded-[10px] text-[11px] flex items-center justify-center truncate ${
+								activeEffectId === GUOFENG_PAPER_TEXTURE_ID
+									? "bg-[#27292D] text-[#F2F4F7] font-medium ring-1 ring-[#B9E2FA]/60"
+									: "bg-[#1C1D20] text-[#9A9EA6] hover:bg-[#232529] hover:text-[#ECEFF2]"
+							}`}
+						>
+							纸张纹理
+						</button>
+						<button
+							type="button"
+							onClick={() => {
+								setActiveEffectId("seal");
+								onAddSeal?.();
+							}}
+							className={`momo-btn h-8 px-1.5 rounded-[10px] text-[11px] flex items-center justify-center truncate ${
+								activeEffectId === "seal"
+									? "bg-[#27292D] text-[#F2F4F7] font-medium ring-1 ring-[#B9E2FA]/60"
+									: "bg-[#1C1D20] text-[#9A9EA6] hover:bg-[#232529] hover:text-[#ECEFF2]"
+							}`}
+						>
+							朱文印章
+						</button>
+					</div>
+				</div>
 			</aside>
 		);
 	},

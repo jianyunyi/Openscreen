@@ -20,6 +20,11 @@ import {
 	removeDocumentWords,
 	setDocumentWordText,
 } from "@/lib/ai-edition/document/transcript";
+import {
+	createSealAnnotation,
+	withGuofengEffect,
+	withoutGuofengEffects,
+} from "@/lib/ai-edition/guofengEffects";
 import { isModalOpen } from "@/lib/ai-edition/modalGuard";
 import type {
 	AxcutAudioTrack,
@@ -2525,6 +2530,79 @@ export function NewEditorShell() {
 									if (hasProject) {
 										void updateEditorSettings({ wallpaper: next });
 									}
+								}}
+								onApplyTemplate={(tpl) => {
+									setCustomCoverWallpaper(tpl.appearance.wallpaper);
+									if (hasProject) {
+										void updateEditorSettings({
+											wallpaper: tpl.appearance.wallpaper,
+											padding: tpl.appearance.padding,
+											borderRadius: tpl.appearance.borderRadius,
+											shadowIntensity: tpl.appearance.shadowIntensity,
+											backgroundBlur: tpl.appearance.backgroundBlur,
+											frame: tpl.appearance.frame,
+											frameTheme: tpl.appearance.frameTheme,
+										});
+									}
+									toast.success(`已应用内置模板：${tpl.nameZh}`);
+								}}
+								onApplyGuofengEffect={(effectId, label) => {
+									if (!document) {
+										toast.info(`已选择国风效果「${label}」（导入视频或打开工程后生效）`);
+										return;
+									}
+									const endMs = Math.max(
+										5000,
+										document.timeline.clips.reduce(
+											(max, c) => Math.max(max, Math.round(c.timelineEndSec * 1000)),
+											0,
+										),
+									);
+									const nextDoc = withGuofengEffect(document, effectId, { startMs: 0, endMs });
+									void saveDocument(nextDoc, { history: true }).then((ok) => {
+										if (ok) toast.success(`已启用国风效果：${label}`);
+									});
+								}}
+								onAddSeal={() => {
+									if (!document) {
+										toast.info("已选择「朱文印章」（导入视频或打开工程后生效）");
+										return;
+									}
+									const endMs = Math.max(
+										5000,
+										document.timeline.clips.reduce(
+											(max, c) => Math.max(max, Math.round(c.timelineEndSec * 1000)),
+											0,
+										),
+									);
+									const seal = createSealAnnotation({
+										text: "纸雀印",
+										style: "zhuwen",
+										position: "bottom-right",
+										size: "md",
+										startMs: 0,
+										endMs,
+									});
+									const nextDoc = {
+										...document,
+										annotations: [
+											...document.annotations.filter((a) => !a.id.startsWith("seal_")),
+											seal,
+										],
+									};
+									void saveDocument(nextDoc, { history: true }).then((ok) => {
+										if (ok) toast.success("已添加朱文印章");
+									});
+								}}
+								onClearGuofeng={() => {
+									if (!document) return;
+									const nextDoc = {
+										...withoutGuofengEffects(document),
+										annotations: document.annotations.filter((a) => !a.id.startsWith("seal_")),
+									};
+									void saveDocument(nextDoc, { history: true }).then((ok) => {
+										if (ok) toast.success("已关闭国风效果");
+									});
 								}}
 							/>
 
