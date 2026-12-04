@@ -2995,6 +2995,12 @@ export function NewEditorShell() {
 								? "good"
 								: "medium"
 					}
+					onSetAspectRatio={(aspectRatio) => {
+						if (["9:16", "3:4", "1:1", "4:3", "16:9"].includes(aspectRatio)) {
+							setAspectFormat(aspectRatio as AspectFormat);
+						}
+						if (hasProject) void updateEditorSettings({ aspectRatio });
+					}}
 				/>
 				<input
 					ref={webVideoInputRef}

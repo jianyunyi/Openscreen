@@ -30,6 +30,12 @@ import {
 	withCommercialWatermark,
 } from "@/lib/commercial/license";
 import {
+	isDurationOverPlatformLimit,
+	PLATFORM_PRESETS,
+	type PlatformId,
+	type PlatformPreset,
+} from "@/lib/export/platformPresets";
+import {
 	type ExportFormat,
 	type ExportProgress,
 	type ExportQuality,
@@ -51,6 +57,7 @@ import {
 import { NativeBridgeRequestError } from "@/native/client";
 import type { CompositorClipInput } from "@/native/contracts";
 import { buildSceneDescription, resolveVisibleClips } from "@/native/sceneDescription";
+import type { AspectRatio } from "@/utils/aspectRatioUtils";
 import { exportErrorMessage } from "./exportError";
 import { ModalShell } from "./Modals";
 import styles from "./NewEditorShell.module.css";
@@ -162,9 +169,16 @@ interface ExportDialogProps {
 	onClose: () => void;
 	document: AxcutDocument | null;
 	initialQuality?: ExportQuality;
+	onSetAspectRatio?: (aspectRatio: AspectRatio) => void;
 }
 
-export function ExportDialog({ open, onClose, document, initialQuality }: ExportDialogProps) {
+export function ExportDialog({
+	open,
+	onClose,
+	document,
+	initialQuality,
+	onSetAspectRatio,
+}: ExportDialogProps) {
 	const t = useScopedT("editor");
 	const ts = useScopedT("settings");
 	// No usable GPU: the export still applies every effect (output is identical), it
@@ -197,6 +211,7 @@ export function ExportDialog({ open, onClose, document, initialQuality }: Export
 	const [starPrompt, setStarPrompt] = useState<{ store: boolean } | null>(null);
 	const activeExport = useRef<ActiveExport | null>(null);
 	const [cancelPending, setCancelPending] = useState(false);
+	const [selectedPlatform, setSelectedPlatform] = useState<PlatformId | null>(null);
 	const pickerGeneration = useRef(0);
 
 	useEffect(
@@ -536,6 +551,36 @@ export function ExportDialog({ open, onClose, document, initialQuality }: Export
 	const isBusy = phase === "rendering" || phase === "writing" || phase === "configuring";
 	const pct = progress?.percentage ?? 0;
 	const gifSizeLabel = GIF_SIZE_PRESETS[gifSize].label;
+	const totalDurationSec = useMemo(() => {
+		if (!document) return 0;
+		return buildNativeClipList(document).reduce(
+			(sum, clip) => sum + Math.max(0, clip.sourceEndSec - clip.sourceStartSec),
+			0,
+		);
+	}, [document]);
+	const activePlatformPreset = useMemo(
+		() => PLATFORM_PRESETS.find((preset) => preset.id === selectedPlatform) ?? null,
+		[selectedPlatform],
+	);
+	const overPlatformDuration = Boolean(
+		activePlatformPreset && isDurationOverPlatformLimit(totalDurationSec, activePlatformPreset),
+	);
+
+	const applyPlatformPreset = (preset: PlatformPreset) => {
+		setSelectedPlatform(preset.id);
+		setFormat("mp4");
+		setFps(preset.fps);
+		if (!isFreeRestricted) {
+			setQuality(preset.quality);
+		}
+		onSetAspectRatio?.(preset.aspectRatio);
+	};
+
+	const platformLabel = (id: PlatformId): string => {
+		if (id === "xiaohongshu") return pick(isZh, "小红书", "Xiaohongshu");
+		if (id === "bilibili") return pick(isZh, "B站", "Bilibili");
+		return pick(isZh, "抖音", "Douyin");
+	};
 
 	return (
 		<ModalShell
@@ -545,6 +590,58 @@ export function ExportDialog({ open, onClose, document, initialQuality }: Export
 			subtitle={t("exportDialog.subtitle")}
 		>
 			<div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+				<section>
+					<div className={styles.groupLabel}>{pick(isZh, "平台预设", "Platform Presets")}</div>
+					<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+						{PLATFORM_PRESETS.map((preset) => {
+							const active = selectedPlatform === preset.id;
+							return (
+								<button
+									type="button"
+									key={preset.id}
+									data-testid={`platform-preset-${preset.id}`}
+									disabled={isBusy}
+									onClick={() => applyPlatformPreset(preset)}
+									style={{
+										display: "flex",
+										flexDirection: "column",
+										gap: 2,
+										padding: "8px 10px",
+										...choiceStyle(active),
+										color: "var(--fg-2)",
+										cursor: "pointer",
+										font: "500 12.5px/1.2 var(--font-body)",
+									}}
+								>
+									<span style={{ color: "var(--fg)", fontWeight: 600 }}>
+										{platformLabel(preset.id)}
+									</span>
+									<span style={{ fontSize: 11, color: "var(--fg-3)" }}>
+										{preset.aspectRatio} · 1080p · {preset.fps}fps
+									</span>
+								</button>
+							);
+						})}
+					</div>
+					{overPlatformDuration && activePlatformPreset?.recommendedMaxDurationSec ? (
+						<p
+							data-testid="platform-duration-advisory"
+							style={{
+								margin: "8px 0 0",
+								fontSize: 12,
+								color: "var(--warn)",
+								lineHeight: 1.4,
+							}}
+						>
+							{pick(
+								isZh,
+								`当前时长 ${Math.round(totalDurationSec)}s 超过${platformLabel(activePlatformPreset.id)}建议上限（${activePlatformPreset.recommendedMaxDurationSec}s），仍可直接导出。`,
+								`Duration (${Math.round(totalDurationSec)}s) exceeds ${platformLabel(activePlatformPreset.id)} recommended max (${activePlatformPreset.recommendedMaxDurationSec}s). Export is still allowed.`,
+							)}
+						</p>
+					) : null}
+				</section>
+
 				<div
 					style={{
 						display: "grid",
