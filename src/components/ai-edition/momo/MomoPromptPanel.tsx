@@ -18,6 +18,7 @@ interface MomoPromptPanelProps {
 	onSubmitPrompt: (overridePrompt?: string) => void;
 	onInsertSample: () => void;
 	onNotify: (msg: string) => void;
+	width?: number;
 }
 
 const FORMATS: AspectFormat[] = ["9:16", "3:4", "1:1", "4:3", "16:9"];
@@ -41,6 +42,7 @@ export const MomoPromptPanel: React.FC<MomoPromptPanelProps> = React.memo(
 		onSubmitPrompt,
 		onInsertSample,
 		onNotify,
+		width = 292,
 	}) => {
 		const [listening, setListening] = useState(false);
 
@@ -61,7 +63,8 @@ export const MomoPromptPanel: React.FC<MomoPromptPanelProps> = React.memo(
 		return (
 			<aside
 				aria-label="AI 导演与输出设置"
-				className="w-[292px] shrink-0 h-full momo-surface rounded-[24px] p-3.5 flex flex-col justify-between gap-3.5 select-none overflow-y-auto"
+				style={{ width }}
+				className="shrink-0 h-full momo-surface rounded-[24px] p-3.5 flex flex-col justify-between gap-3.5 select-none overflow-y-auto"
 			>
 				{/* Top Segmented Pill matching Image | Make a Video */}
 				<div

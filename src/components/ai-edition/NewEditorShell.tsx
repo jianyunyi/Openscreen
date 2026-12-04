@@ -433,6 +433,49 @@ export function NewEditorShell() {
 	// mounted per trigger site.
 	const [editClipTarget, setEditClipTarget] = useState<AxcutClip | null>(null);
 	const [exportOpen, setExportOpen] = useState(false);
+	const [stylePanelCollapsed, setStylePanelCollapsed] = useState<boolean>(() => {
+		try {
+			return globalThis.localStorage?.getItem?.("zhique.stylePanelCollapsed.v1") === "true";
+		} catch {
+			return false;
+		}
+	});
+	const [aiSidebarWidth, setAiSidebarWidth] = useState<number>(() => {
+		try {
+			const raw = Number(globalThis.localStorage?.getItem?.("zhique.aiSidebarWidth.v1"));
+			if (Number.isFinite(raw) && raw >= 260 && raw <= 480) return Math.round(raw);
+		} catch {
+			// ignore storage read errors
+		}
+		return 292;
+	});
+	const handleAiSidebarResizeStart = useCallback(
+		(event: React.PointerEvent<HTMLDivElement>) => {
+			event.preventDefault();
+			const startX = event.clientX;
+			const startWidth = aiSidebarWidth;
+			let latestWidth = startWidth;
+			const onMove = (moveEvent: PointerEvent) => {
+				latestWidth = Math.max(
+					260,
+					Math.min(480, Math.round(startWidth + (startX - moveEvent.clientX))),
+				);
+				setAiSidebarWidth(latestWidth);
+			};
+			const onUp = () => {
+				window.removeEventListener("pointermove", onMove);
+				window.removeEventListener("pointerup", onUp);
+				try {
+					globalThis.localStorage?.setItem?.("zhique.aiSidebarWidth.v1", String(latestWidth));
+				} catch {
+					// ignore storage write errors
+				}
+			};
+			window.addEventListener("pointermove", onMove);
+			window.addEventListener("pointerup", onUp);
+		},
+		[aiSidebarWidth],
+	);
 	const [unsavedPrompt, setUnsavedPrompt] = useState<{
 		action: "close" | "new" | "open" | "record";
 		resolve: (choice: UnsavedChoice) => void;
@@ -2496,6 +2539,21 @@ export function NewEditorShell() {
 					{mode === "edit" ? (
 						<>
 							<MomoStylePanel
+								collapsed={stylePanelCollapsed}
+								onToggleCollapse={() => {
+									setStylePanelCollapsed((prev) => {
+										const next = !prev;
+										try {
+											globalThis.localStorage?.setItem?.(
+												"zhique.stylePanelCollapsed.v1",
+												String(next),
+											);
+										} catch {
+											// ignore storage write errors
+										}
+										return next;
+									});
+								}}
 								selectedStyleId={selectedStyleId}
 								onSelectStyle={(id) => {
 									setSelectedStyleId(id);
@@ -2666,15 +2724,37 @@ export function NewEditorShell() {
 								onOpenProject={() => setOpenProjectOpen(true)}
 							/>
 
+							<div
+								role="separator"
+								aria-orientation="vertical"
+								aria-label="调节 AI 侧边栏宽度"
+								title="拖拽调节 AI 侧边栏宽度（双击恢复默认）"
+								onPointerDown={handleAiSidebarResizeStart}
+								onDoubleClick={() => {
+									setAiSidebarWidth(292);
+									try {
+										globalThis.localStorage?.setItem?.("zhique.aiSidebarWidth.v1", "292");
+									} catch {
+										// ignore storage write errors
+									}
+									toast.info("已重置 AI 侧边栏宽度为默认 292px");
+								}}
+								className="w-2 -mx-1.5 shrink-0 h-full flex items-center justify-center cursor-col-resize group select-none z-20"
+							>
+								<div className="w-[3px] h-10 rounded-full bg-white/10 group-hover:bg-[#B9E2FA]/75 transition-colors" />
+							</div>
+
 							{chatOpen ? (
 								<aside
 									aria-label={te("shell.aiEditor")}
-									className="w-[292px] shrink-0 h-full momo-surface rounded-[24px] overflow-hidden flex flex-col"
+									style={{ width: aiSidebarWidth }}
+									className="shrink-0 h-full momo-surface rounded-[24px] overflow-hidden flex flex-col"
 								>
 									<ChatStripPanel />
 								</aside>
 							) : (
 								<MomoPromptPanel
+									width={aiSidebarWidth}
 									mode={promptMode}
 									onChangeMode={(m) => {
 										setPromptMode(m);

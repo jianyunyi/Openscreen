@@ -1,4 +1,4 @@
-import { Check, ImagePlus, Search, X } from "lucide-react";
+import { Check, ImagePlus, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
 import { motion } from "motion/react";
 import React, { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -28,6 +28,8 @@ interface MomoStylePanelProps {
 	onApplyGuofengEffect?: (effectId: GuofengEffectId, label: string) => void;
 	onAddSeal?: () => void;
 	onClearGuofeng?: () => void;
+	collapsed?: boolean;
+	onToggleCollapse?: () => void;
 }
 
 export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
@@ -43,6 +45,8 @@ export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
 		onApplyGuofengEffect,
 		onAddSeal,
 		onClearGuofeng,
+		collapsed = false,
+		onToggleCollapse,
 	}) => {
 		const [searchQuery, setSearchQuery] = useState("");
 		const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
@@ -61,26 +65,64 @@ export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
 			[q],
 		);
 
+		if (collapsed) {
+			return (
+				<aside
+					aria-label="画框风格与滤镜（已收起）"
+					className="w-11 shrink-0 h-full momo-surface rounded-[24px] py-3 flex flex-col items-center gap-3 select-none"
+				>
+					<button
+						type="button"
+						onClick={onToggleCollapse}
+						title="展开风格侧边栏"
+						aria-label="展开风格侧边栏"
+						className="momo-btn w-8 h-8 rounded-full bg-[#222428] hover:bg-[#2F3238] text-[#ECEFF2] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA]"
+					>
+						<PanelLeftOpen className="w-4 h-4" strokeWidth={1.8} />
+					</button>
+					<span
+						className="text-[11.5px] text-[#9DA1A8] tracking-widest"
+						style={{ writingMode: "vertical-rl" }}
+					>
+						风格与模板
+					</span>
+				</aside>
+			);
+		}
+
 		return (
 			<aside
 				aria-label="画框风格与滤镜"
 				className="w-[232px] shrink-0 h-full momo-surface rounded-[24px] p-3.5 flex flex-col justify-between gap-4 overflow-y-auto select-none"
 			>
 				<div className="flex flex-col gap-4">
-					{/* Search Pill */}
-					<div className="relative">
-						<Search
-							className="w-3.5 h-3.5 text-[#7C8088] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-							strokeWidth={1.8}
-						/>
-						<input
-							type="search"
-							value={searchQuery}
-							onChange={(e) => setSearchQuery(e.target.value)}
-							placeholder="搜索风格与滤镜"
-							aria-label="搜索风格与滤镜"
-							className="w-full h-9 pl-9 pr-3.5 rounded-full bg-[#222428] border border-transparent focus:border-[#B9E2FA]/45 text-[12.5px] text-[#ECEFF2] placeholder:text-[#7D8188] focus:outline-none transition-colors"
-						/>
+					{/* Search Pill + Collapse Toggle */}
+					<div className="flex items-center gap-1.5">
+						<div className="relative flex-1 min-w-0">
+							<Search
+								className="w-3.5 h-3.5 text-[#7C8088] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+								strokeWidth={1.8}
+							/>
+							<input
+								type="search"
+								value={searchQuery}
+								onChange={(e) => setSearchQuery(e.target.value)}
+								placeholder="搜索风格与滤镜"
+								aria-label="搜索风格与滤镜"
+								className="w-full h-9 pl-9 pr-3 rounded-full bg-[#222428] border border-transparent focus:border-[#B9E2FA]/45 text-[12.5px] text-[#ECEFF2] placeholder:text-[#7D8188] focus:outline-none transition-colors"
+							/>
+						</div>
+						{onToggleCollapse && (
+							<button
+								type="button"
+								onClick={onToggleCollapse}
+								title="收起风格侧边栏"
+								aria-label="收起风格侧边栏"
+								className="momo-btn w-9 h-9 shrink-0 rounded-full bg-[#222428] hover:bg-[#2F3238] text-[#9DA1A8] hover:text-[#ECEFF2] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA]"
+							>
+								<PanelLeftClose className="w-4 h-4" strokeWidth={1.8} />
+							</button>
+						)}
 					</div>
 
 					{/* Style List */}
