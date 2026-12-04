@@ -102,6 +102,8 @@ export interface CaptionSettings {
 	minWordsPerLine: number;
 	/** Upper bound on words shown at once. */
 	maxWordsPerLine: number;
+	/** Optional Chinese caption post-processing (fillers, punctuation, wrapping). */
+	zhPostProcess?: boolean;
 }
 
 export const DEFAULT_CAPTION_SETTINGS: CaptionSettings = {
@@ -625,6 +627,7 @@ export function getCaptionSettings(
 		...placement,
 		minWordsPerLine: Math.min(minWords, maxWords),
 		maxWordsPerLine: Math.max(minWords, maxWords),
+		...(typeof raw.zhPostProcess === "boolean" ? { zhPostProcess: raw.zhPostProcess } : {}),
 	};
 }
 

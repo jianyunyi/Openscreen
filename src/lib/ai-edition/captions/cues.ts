@@ -37,6 +37,7 @@ import {
 	resolveCaptionLane,
 } from "./settings";
 import { type CaptionTranslations, captionTranslationUnits } from "./translations";
+import { postProcessChineseCaptionText } from "./zhPostProcess";
 
 /** One on-screen caption line, in whichever time base the producer documented. */
 export interface CaptionCue {
@@ -227,7 +228,13 @@ export function deriveCaptionCues(
 
 	for (const [assetId, lines] of linesByAsset) {
 		for (const line of lines) {
-			const text = line.text.trim();
+			const rawText = line.text.trim();
+			const text = settings.zhPostProcess
+				? postProcessChineseCaptionText(rawText, {
+						enabled: true,
+						vocabulary: document.project.vocabulary,
+					})
+				: rawText;
 			if (!text) continue;
 			for (const span of sourceSpanToTimelineSpans(
 				assetId,

@@ -44,6 +44,7 @@ import {
 } from "@/lib/ai-edition/store/transcriptionStore";
 import { useCaptions } from "@/lib/ai-edition/store/useCaptions";
 import { firstTimelineBusyView } from "@/lib/ai-edition/transcription/status";
+import { pick, useIsZh } from "@/lib/commercial/brandCopy";
 import { TEXT_FONT_FAMILIES } from "@/lib/textFonts";
 import { nativeBridgeClient } from "@/native";
 import styles from "./NewEditorShell.module.css";
@@ -284,6 +285,15 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 						checked={settings.enabled}
 						disabled={disabled || !hasTranscript}
 						onChange={(next) => void set({ enabled: next })}
+					/>
+				</div>
+
+				<div className={styles.paneRow}>
+					<span className={styles.label}>{pick(useIsZh(), "中文字幕优化", "Chinese Polish")}</span>
+					<Toggle
+						checked={Boolean(settings.zhPostProcess)}
+						disabled={disabled || !hasTranscript}
+						onChange={(next) => void set({ zhPostProcess: next })}
 					/>
 				</div>
 
