@@ -1391,4 +1391,83 @@ mod tests {
         compile_metal(&device, code, &every_type).expect("chaque type de paramètre");
         check_for_agent(VIGNETTE, &[decl("strength", ShaderParamType::Number)]).expect("check_for_agent");
     }
+
+    const GUOFENG_INK_OUTLINE_WGSL: &str = r#"fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let c = frame(uv);
+    let step_px = fx_px(1.0 + params.spread * 3.0);
+    let dx = vec2<f32>(step_px / max(ctx.aspect, 0.001), 0.0);
+    let dy = vec2<f32>(0.0, step_px);
+
+    let luma_w = vec3<f32>(0.299, 0.587, 0.114);
+    let l0 = dot(frame(uv + dx).rgb, luma_w);
+    let l1 = dot(frame(uv - dx).rgb, luma_w);
+    let l2 = dot(frame(uv + dy).rgb, luma_w);
+    let l3 = dot(frame(uv - dy).rgb, luma_w);
+    let edge = clamp((abs(l0 - l1) + abs(l2 - l3)) * 2.8, 0.0, 1.0);
+
+    let ink = vec3<f32>(0.09, 0.08, 0.07);
+    let inked = mix(c.rgb, ink, edge * params.strength);
+
+    let edge_dist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    let margin_mask = 1.0 - smoothstep(0.0, max(params.margin, 0.0001), edge_dist);
+    let paper = vec3<f32>(0.96, 0.94, 0.90);
+    let out_rgb = mix(inked, paper, margin_mask * select(0.0, 0.85, params.margin > 0.001));
+    return vec4<f32>(out_rgb, c.a);
+}
+"#;
+
+    const GUOFENG_PAPER_TEXTURE_WGSL: &str = r#"fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let c = frame(uv);
+    let px = vec2<u32>(clamp(uv * ctx.resolution, vec2<f32>(0.0), ctx.resolution - vec2<f32>(1.0)));
+    let n = fx_hash(px) - 0.5;
+    let fiber = sin(uv.y * ctx.resolution.y * 0.45) * 0.18 + sin(uv.x * ctx.resolution.x * 0.25) * 0.12;
+    let paper_base = mix(vec3<f32>(0.95, 0.92, 0.86), vec3<f32>(0.84, 0.79, 0.70), params.tone);
+    let textured = clamp(paper_base + vec3<f32>(n * params.grain * 0.24 + fiber * params.grain * 0.08), vec3<f32>(0.0), vec3<f32>(1.0));
+    let out_rgb = mix(c.rgb, c.rgb * textured * 1.06, params.opacity);
+    return vec4<f32>(out_rgb, c.a);
+}
+"#;
+
+    #[test]
+    fn guofeng_effects_analyze_as_light_tier_and_translate() {
+        let ink_params = [
+            decl("strength", ShaderParamType::Number),
+            decl("spread", ShaderParamType::Number),
+            decl("margin", ShaderParamType::Number),
+        ];
+        let ink = analyze(GUOFENG_INK_OUTLINE_WGSL, &ink_params).expect("ink-outline analyze");
+        assert_eq!(ink.report.tier, Tier::Light);
+        assert_eq!(ink.report.frame_reads, 5);
+        assert!(to_hlsl(&ink).is_ok());
+
+        let paper_params = [
+            decl("grain", ShaderParamType::Number),
+            decl("tone", ShaderParamType::Number),
+            decl("opacity", ShaderParamType::Number),
+        ];
+        let paper = analyze(GUOFENG_PAPER_TEXTURE_WGSL, &paper_params).expect("paper-texture analyze");
+        assert_eq!(paper.report.tier, Tier::Light);
+        assert_eq!(paper.report.frame_reads, 1);
+        assert!(to_hlsl(&paper).is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn guofeng_effects_compile_dxbc() {
+        let ink_params = [
+            decl("strength", ShaderParamType::Number),
+            decl("spread", ShaderParamType::Number),
+            decl("margin", ShaderParamType::Number),
+        ];
+        let ink = compile_dxbc(GUOFENG_INK_OUTLINE_WGSL, &ink_params).expect("ink-outline dxbc");
+        assert!(!ink.vs.is_empty() && !ink.ps.is_empty());
+
+        let paper_params = [
+            decl("grain", ShaderParamType::Number),
+            decl("tone", ShaderParamType::Number),
+            decl("opacity", ShaderParamType::Number),
+        ];
+        let paper = compile_dxbc(GUOFENG_PAPER_TEXTURE_WGSL, &paper_params).expect("paper-texture dxbc");
+        assert!(!paper.vs.is_empty() && !paper.ps.is_empty());
+    }
 }

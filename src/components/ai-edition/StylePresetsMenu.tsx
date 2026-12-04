@@ -14,6 +14,14 @@ import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useScopedT } from "@/contexts/I18nContext";
 import { getBuiltInStyleTemplates, templateCategoryLabel } from "@/lib/ai-edition/builtinTemplates";
+import {
+	createSealAnnotation,
+	GUOFENG_INK_OUTLINE_ID,
+	GUOFENG_PAPER_TEXTURE_ID,
+	type GuofengEffectId,
+	withGuofengEffect,
+	withoutGuofengEffects,
+} from "@/lib/ai-edition/guofengEffects";
 import { getEditorSettings, patchEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { useEditorSettings } from "@/lib/ai-edition/store/useEditorSettings";
@@ -426,6 +434,64 @@ export function StylePresetsMenu() {
 		);
 	};
 
+	const applyGuofengEffect = async (effectId: GuofengEffectId, label: string) => {
+		const store = useProjectStore.getState();
+		const doc = store.document;
+		if (!doc) return;
+		const endMs = Math.max(
+			5000,
+			doc.timeline.clips.reduce((max, c) => Math.max(max, Math.round(c.timelineEndSec * 1000)), 0),
+		);
+		const nextDoc = withGuofengEffect(doc, effectId, { startMs: 0, endMs });
+		const saved = await store.saveDocument(nextDoc, { history: true });
+		if (saved) {
+			setOpen(false);
+			toast.success(pick(isZh, `已启用国风效果：${label}`, `Applied effect: ${label}`));
+		}
+	};
+
+	const addGuofengSeal = async () => {
+		const store = useProjectStore.getState();
+		const doc = store.document;
+		if (!doc) return;
+		const endMs = Math.max(
+			5000,
+			doc.timeline.clips.reduce((max, c) => Math.max(max, Math.round(c.timelineEndSec * 1000)), 0),
+		);
+		const seal = createSealAnnotation({
+			text: pick(isZh, "纸雀印", "ZhiQue"),
+			style: "zhuwen",
+			position: "bottom-right",
+			size: "md",
+			startMs: 0,
+			endMs,
+		});
+		const nextDoc = {
+			...doc,
+			annotations: [...doc.annotations.filter((a) => !a.id.startsWith("seal_")), seal],
+		};
+		const saved = await store.saveDocument(nextDoc, { history: true });
+		if (saved) {
+			setOpen(false);
+			toast.success(pick(isZh, "已添加朱文印章", "Added seal annotation"));
+		}
+	};
+
+	const clearGuofengEffects = async () => {
+		const store = useProjectStore.getState();
+		const doc = store.document;
+		if (!doc) return;
+		const nextDoc = {
+			...withoutGuofengEffects(doc),
+			annotations: doc.annotations.filter((a) => !a.id.startsWith("seal_")),
+		};
+		const saved = await store.saveDocument(nextDoc, { history: true });
+		if (saved) {
+			setOpen(false);
+			toast.success(pick(isZh, "已关闭国风效果", "Cleared Guofeng effects"));
+		}
+	};
+
 	const factoryActive = activeId === FACTORY_STYLE_PRESET_ID;
 
 	return (
@@ -515,6 +581,52 @@ export function StylePresetsMenu() {
 							</button>
 						);
 					})}
+					<div className={styles.presetDivider} />
+					<div className={styles.actionMenuGroup}>{pick(isZh, "国风效果", "Guofeng Effects")}</div>
+					<button
+						type="button"
+						role="menuitem"
+						className={styles.actionMenuRow}
+						onClick={() =>
+							void applyGuofengEffect(GUOFENG_INK_OUTLINE_ID, pick(isZh, "水墨描边", "Ink Outline"))
+						}
+					>
+						<span className={styles.actionMenuMain}>{pick(isZh, "水墨描边", "Ink Outline")}</span>
+						<span className={styles.actionMenuCount}>WGSL</span>
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						className={styles.actionMenuRow}
+						onClick={() =>
+							void applyGuofengEffect(
+								GUOFENG_PAPER_TEXTURE_ID,
+								pick(isZh, "纸张纹理", "Paper Texture"),
+							)
+						}
+					>
+						<span className={styles.actionMenuMain}>{pick(isZh, "纸张纹理", "Paper Texture")}</span>
+						<span className={styles.actionMenuCount}>WGSL</span>
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						className={styles.actionMenuRow}
+						onClick={() => void addGuofengSeal()}
+					>
+						<span className={styles.actionMenuMain}>{pick(isZh, "朱文印章", "Red Seal")}</span>
+						<span className={styles.actionMenuCount}>{pick(isZh, "标注", "Text")}</span>
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						className={styles.actionMenuRow}
+						onClick={() => void clearGuofengEffects()}
+					>
+						<span className={styles.presetActionLabel}>
+							{pick(isZh, "关闭国风效果", "Disable Guofeng Effects")}
+						</span>
+					</button>
 					<div className={styles.presetDivider} />
 					{mode.kind === "create" ? (
 						<NameForm
