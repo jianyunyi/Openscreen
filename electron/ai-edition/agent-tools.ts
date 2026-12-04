@@ -1123,6 +1123,14 @@ export const removeClipArgs = z.object({
  * because `npm run wb` is not part of CI — so the bench asserted a surface the
  * product had not had for some time.
  */
+export const generateVideoMetadataArgs = z.object({
+	platform: z
+		.enum(["xiaohongshu", "bilibili", "douyin", "general"])
+		.optional()
+		.describe("Target publishing platform for title/tag style."),
+	tone: z.enum(["concise", "story", "tutorial"]).optional().describe("Desired copy tone."),
+});
+
 export const OPENSCREEN_TOOL_NAMES = [
 	"getCurrentDocument",
 	"getTranscript",
@@ -1160,6 +1168,7 @@ export const OPENSCREEN_TOOL_NAMES = [
 	"removeClip",
 	"setAspectRatio",
 	"setEditorSettings",
+	"generateVideoMetadata",
 	...CAPTION_TOOL_NAMES,
 ] as const;
 
@@ -2068,6 +2077,59 @@ export function executeAgentTool(
 				resultJson: JSON.stringify({
 					...documentSnapshotForModel(document, options?.cursorTelemetry),
 					...editorSettingsSnapshot(document, options?.cameraSegmentation?.() ?? null),
+				}),
+			};
+		}
+
+		case "generateVideoMetadata": {
+			const parsed = generateVideoMetadataArgs.safeParse(args);
+			if (!parsed.success) return failure(parsed.error.message);
+			const platform = parsed.data.platform ?? "general";
+			const tone = parsed.data.tone ?? "concise";
+			const title = document.project.title || "纸雀录屏演示";
+			const durationSec = Math.round(
+				document.timeline.clips.reduce((max, c) => Math.max(max, c.timelineEndSec), 0),
+			);
+			const aspectRatio = getEditorSettings(document).aspectRatio;
+			const transcriptExcerpt = document.transcripts
+				.flatMap((t) => t.segments.map((s) => s.text.trim()))
+				.filter(Boolean)
+				.join(" ")
+				.slice(0, 600);
+			const vocabTerms = (document.project.vocabulary ?? "")
+				.split(/[,，;\n]+/)
+				.map((s) => s.trim())
+				.filter(Boolean);
+			const baseTags = Array.from(
+				new Set([
+					"纸雀录屏",
+					platform === "xiaohongshu"
+						? "小红书创作"
+						: platform === "bilibili"
+							? "B站教程"
+							: platform === "douyin"
+								? "抖音干货"
+								: "效率工具",
+					...vocabTerms.slice(0, 5),
+				]),
+			);
+			return {
+				ok: true,
+				resultJson: JSON.stringify({
+					readOnly: true,
+					autoPublish: false,
+					copyRequired: true,
+					platform,
+					tone,
+					projectTitle: title,
+					durationSec,
+					aspectRatio,
+					transcriptExcerpt,
+					suggestedTitles: [`${title}｜效率翻倍演示`, `30秒看懂：${title}`],
+					suggestedDescription: transcriptExcerpt
+						? `${title}（${durationSec}s）：${transcriptExcerpt.slice(0, 120)}`
+						: `${title}：由纸雀 ZhiQue 录屏并完成智能剪辑（${durationSec}s，画幅 ${aspectRatio}）。`,
+					suggestedTags: baseTags,
 				}),
 			};
 		}

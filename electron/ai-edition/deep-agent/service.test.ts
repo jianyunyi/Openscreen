@@ -108,6 +108,7 @@ const ARGS: Record<string, unknown> = {
 	removeClip: { clipId: "clip_1" },
 	setAspectRatio: { aspectRatio: "16:9" },
 	setEditorSettings: { padding: 30 },
+	generateVideoMetadata: { platform: "xiaohongshu", tone: "concise" },
 	getCaptions: {},
 	setCaptionSettings: { enabled: true, style: "bold" },
 	getCaptionTranslationUnits: { language: "fr" },
@@ -438,6 +439,7 @@ describe("one description of the tools, not two", () => {
 			"getTranscriptWords",
 			"getCursorTrack",
 			"getEffect",
+			"generateVideoMetadata",
 			"getCaptions",
 			"getCaptionTranslationUnits",
 		]);
@@ -914,5 +916,31 @@ describe("an effect's code is checked off the main thread, before the executor r
 		);
 		await runDocumentTool(fixtureDocument(), "addTrim", { startSec: 1, endSec: 2 }, true, runtime);
 		expect(asked).toEqual([]);
+	});
+
+	it("includes Chinese creative guidance when locale is zh and keeps generateVideoMetadata read-only", async () => {
+		const zhPrompt = buildSystemPrompt({ editsAllowed: true, locale: "zh-CN" });
+		expect(zhPrompt).toContain("中文创作辅助规范");
+		expect(zhPrompt).toContain("generateVideoMetadata");
+
+		const enPrompt = buildSystemPrompt({ editsAllowed: true, locale: "en" });
+		expect(enPrompt).not.toContain("中文创作辅助规范");
+
+		const doc = fixtureDocument();
+		const res = await runDocumentTool(
+			doc,
+			"generateVideoMetadata",
+			{ platform: "xiaohongshu", tone: "concise" },
+			false,
+			{},
+		);
+		expect(res.ok).toBe(true);
+		expect(res.document).toBeUndefined();
+		const payload = JSON.parse(res.resultJson);
+		expect(payload.readOnly).toBe(true);
+		expect(payload.autoPublish).toBe(false);
+		expect(payload.copyRequired).toBe(true);
+		expect(payload.suggestedTitles.length).toBeGreaterThanOrEqual(1);
+		expect(payload.suggestedTags).toContain("小红书创作");
 	});
 });

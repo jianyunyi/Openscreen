@@ -65,6 +65,7 @@ import {
 	type CursorTelemetryLoad,
 	duplicateClipArgs,
 	executeAgentTool,
+	generateVideoMetadataArgs,
 	getCursorTrackArgs,
 	getEffectArgs,
 	getTranscriptArgs,
@@ -204,8 +205,13 @@ export function buildSystemPrompt(options: {
 	editsSetting?: string;
 	/** The caller also has a tool that exports the video. */
 	canExport?: boolean;
+	/** UI locale (e.g. "zh-CN"); enables Chinese editing guidance when Chinese. */
+	locale?: string;
 }): string {
-	const prompt = BASE_SYSTEM_PROMPT + honestyRules(options.canExport === true);
+	const zhBlock = options.locale?.toLowerCase().startsWith("zh")
+		? "\n\n中文创作辅助规范：请使用自然简练的中文回复；当用户需要标题、简介或标签时，调用只读工具 generateVideoMetadata 并以可复制的格式呈现，不自动发布也不修改工程。"
+		: "";
+	const prompt = BASE_SYSTEM_PROMPT + honestyRules(options.canExport === true) + zhBlock;
 	return options.editsAllowed
 		? prompt
 		: prompt + consentPromptBlock(options.editsSetting ?? AGENT_EDITS_SETTING);
@@ -301,6 +307,8 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
 	removeCaptionTranslation:
 		"Delete one caption language layer. The transcript is untouched, and captions that showed this language go back to the transcript's own.",
 	setVocabulary: `Set the project's vocabulary: the names and technical terms Whisper is primed with on every transcription of this project, so it spells them right (at most ${VOCABULARY_MAX_CHARS} characters, read as a plain list such as "ZhiQue, Vulkan, whisper.cpp"). An empty string clears it. It changes no existing transcript: transcribe the asset again for that. getCurrentDocument reports it as vocabulary.`,
+	generateVideoMetadata:
+		"Read-only helper that inspects the project title, duration, aspect ratio, transcript excerpt and vocabulary to suggest video titles, description and tags for Xiaohongshu, Bilibili or Douyin. Never modifies the project and never auto-publishes; present suggestions for the user to copy.",
 };
 
 // ponytail: mutable document holder so a write-tool that updates the snapshot
@@ -589,6 +597,7 @@ export const TOOL_ARG_SCHEMAS: ReadonlyArray<readonly [string, z.ZodObject]> = [
 	["removeClip", removeClipArgs],
 	["setAspectRatio", setAspectRatioArgs],
 	["setEditorSettings", setEditorSettingsArgs],
+	["generateVideoMetadata", generateVideoMetadataArgs],
 	["getCaptions", getCaptionsArgs],
 	["setCaptionSettings", setCaptionSettingsArgs],
 	["getCaptionTranslationUnits", getCaptionTranslationUnitsArgs],
@@ -637,6 +646,8 @@ export interface InvokeArgs {
 	cameraSegmentation?: () => SegmentationSupport;
 	/** Injected the same way: the compositor's check of an effect's WGSL. */
 	checkShaderEffect?: ShaderEffectChecker;
+	/** UI locale (e.g. "zh-CN"); enables Chinese guidance block in system prompt. */
+	locale?: string;
 }
 
 /** One cheap probe per asset, run before the tools are built so the very first
@@ -728,7 +739,7 @@ export async function invokeOpenScreenAgent(args: InvokeArgs): Promise<InvokeRes
 			signal,
 			model: chatModel,
 			tools,
-			systemPrompt: buildSystemPrompt({ editsAllowed }),
+			systemPrompt: buildSystemPrompt({ editsAllowed, locale: args.locale }),
 			middleware: anthropicCachingMiddleware(chatModel),
 		}).withConfig({
 			// ponytail: NOT optional. LangGraph's default is 25 steps, and an
