@@ -53,6 +53,20 @@ describe("CommercialLicenseModal & Pro Activation UI Flow", () => {
 		expect(screen.getByRole("button", { name: /Activate/ })).toBeInTheDocument();
 	});
 
+	it("opens the Stripe checkout page from the purchase button", () => {
+		localStorage.setItem("openscreen-locale", "zh-CN");
+		const openExternalUrl = vi.fn().mockResolvedValue(undefined);
+		window.electronAPI = { openExternalUrl } as unknown as typeof window.electronAPI;
+		render(
+			<I18nProvider>
+				<CommercialLicenseModal />
+			</I18nProvider>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: /购买授权/ }));
+		expect(openExternalUrl).toHaveBeenCalledWith("https://zhique.us.ci/checkout.html");
+		window.electronAPI = undefined;
+	});
+
 	it("renders Free tier comparison and upgrades to Pro when a valid ZQ1 key is submitted", async () => {
 		localStorage.setItem("openscreen-locale", "zh-CN");
 		render(

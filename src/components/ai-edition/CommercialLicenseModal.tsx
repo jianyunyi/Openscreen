@@ -241,6 +241,15 @@ export function CommercialLicenseModal() {
 		window.open(LICENSE_TRIAL_URL, "_blank", "noopener,noreferrer");
 	};
 
+	const openCheckoutPage = () => {
+		const url = `${COMMERCIAL_API_BASE_URL}/checkout.html`;
+		if (typeof window.electronAPI?.openExternalUrl === "function") {
+			void window.electronAPI.openExternalUrl(url);
+			return;
+		}
+		window.open(url, "_blank", "noopener,noreferrer");
+	};
+
 	const freeItems = [
 		{ ok: true, text: L("原生 60fps 屏幕+摄像头录制", "Native 60fps screen + webcam recording") },
 		{ ok: true, text: L("0 Token 一键成片模板无限用", "Unlimited 0-token one-click recipes") },
@@ -555,7 +564,26 @@ export function CommercialLicenseModal() {
 								cursor: "pointer",
 							}}
 						>
-							<span>{L("领取 7 天体验码 / 购买", "Get 7-day trial / Buy")}</span>
+							<span>{L("领取 7 天体验码", "Get 7-day trial")}</span>
+							<ExternalLink size={12} />
+						</button>
+						<button
+							type="button"
+							onClick={openCheckoutPage}
+							style={{
+								display: "inline-flex",
+								alignItems: "center",
+								gap: 4,
+								background: "transparent",
+								border: "none",
+								padding: 0,
+								color: "var(--accent)",
+								fontWeight: 600,
+								fontSize: 12,
+								cursor: "pointer",
+							}}
+						>
+							<span>{L("购买授权", "Buy a license")}</span>
 							<ExternalLink size={12} />
 						</button>
 					</div>
