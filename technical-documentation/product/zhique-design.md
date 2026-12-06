@@ -187,7 +187,7 @@ export interface StylePresetTemplateMeta {
 | 代码签名 | 购买正式证书，替换 CI 中的自签证书 |
 | 商店身份 | 用自有 Partner Center 身份替换 `electron-builder.json5` 中的 appx 占位值 |
 | macOS / Linux 渠道 | 补全更新源、签名与打包验证 |
-| 官网购买入口 | 价格页接入真实支付链接，文案与「联网激活、最多 2 台设备」保持一致 |
+| 官网购买入口 | Stripe Checkout 已接入：官网选择页 `checkout.html` + 客户端「购买授权」按钮；配置 `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` 后生效，详见 [stripe-billing.md](../engineering/stripe-billing.md) |
 | 自助解绑 | 订单号 + 邮箱解绑全部设备（Worker 与官网页面） |
 | 额度一致性 | AI 额度计数从 KV 迁移到强一致存储，避免绕过 |
 
@@ -200,6 +200,7 @@ export interface StylePresetTemplateMeta {
 | M2.3 | 国风效果 | 三个效果可预览、可导出；关闭时输出不变 | 已完成 |
 | M3.1 | 中文字幕后处理 | 开关可用；纯函数测试齐全 | 已完成 |
 | M3.2 | 中文 AI 助手 | 元数据生成工具可用；不自动发布 | 已完成 |
+| M4.1 | Stripe 收款 | Checkout、webhook 发码、退款吊销、官网选择页与客户端入口 | 已实现，待配置密钥 |
 | M4 | 发布收尾 | 正式签名；商店身份就绪；购买与解绑闭环 | 待完成 |
 
 每个里程碑单独分支、单独提交，合并前通过 `npx tsc --noEmit`、`npm run i18n:check`、`npm run docs:check` 与 `npm run test`。
