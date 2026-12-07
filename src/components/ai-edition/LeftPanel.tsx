@@ -1288,6 +1288,36 @@ export function ChatStripPanel() {
 		void send(pendingPrompt);
 	}, [pendingPrompt, projectId, busy, consumePrompt, canChat, tTimeline]);
 
+	// The send button is never a dead click: every reason a message cannot leave is said
+	// out loud. It used to render `onClick: undefined` while busy / projectless / empty,
+	// which reads as a broken button — the user has no way to tell why nothing happened.
+	const handleSendClick = () => {
+		if (busy || runRef.current) {
+			toast.info(
+				pick(
+					isZh,
+					"正在生成回复，请稍候或先停止当前回复",
+					"Replying — wait or stop the current turn",
+				),
+			);
+			return;
+		}
+		if (!projectId) {
+			toast.info(pick(isZh, "请先打开或录制一个项目", "Open or record a project first"));
+			return;
+		}
+		if (!canChat) {
+			toast.error(t("chat.composerDisabledNoProvider"));
+			openProviderSettings();
+			return;
+		}
+		if (!input.trim()) {
+			composerRef.current?.focus();
+			return;
+		}
+		void send();
+	};
+
 	// ponytail: per-user-message rewind. Pops a confirmation popover, then
 	// asks the main process to roll the session + document back to the
 	// snapshot taken right before the user hit Send. axcut parity.
@@ -2256,7 +2286,15 @@ export function ChatStripPanel() {
 							</Tooltip>
 						) : (
 							<Tooltip
-								content={canChat ? t("chat.send") : t("chat.composerDisabledNoProvider")}
+								content={
+									!canChat
+										? t("chat.composerDisabledNoProvider")
+										: !projectId
+											? pick(isZh, "请先打开或录制一个项目", "Open or record a project first")
+											: input.trim()
+												? t("chat.send")
+												: pick(isZh, "输入内容后发送", "Type a message to send")
+								}
 								shortcut={canChat ? "Enter" : undefined}
 							>
 								<button
@@ -2264,7 +2302,7 @@ export function ChatStripPanel() {
 									className={styles.sendBtn}
 									aria-label={t("chat.send")}
 									aria-disabled={sendDisabled || undefined}
-									onClick={sendDisabled ? undefined : () => void send()}
+									onClick={handleSendClick}
 								>
 									<svg
 										width={14}
