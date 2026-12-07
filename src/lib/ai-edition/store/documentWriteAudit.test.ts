@@ -175,8 +175,18 @@ const DECLARED: WritePath[] = [
 	w("src/components/ai-edition/NewEditorShell.tsx", "pasteRegion", "save", "gesture"),
 	// The window is closing and the user answered "save".
 	w("src/components/ai-edition/NewEditorShell.tsx", "unsubSaveBeforeClose", "save", "gesture"),
+	// Three explicit edits made from the shell body itself (the Guofeng and
+	// platform actions wired in the component's inline handlers).
+	w("src/components/ai-edition/NewEditorShell.tsx", "NewEditorShell", "save", "gesture"),
+	w("src/components/ai-edition/NewEditorShell.tsx", "NewEditorShell", "save", "gesture"),
+	w("src/components/ai-edition/NewEditorShell.tsx", "NewEditorShell", "save", "gesture"),
 	// Changing a passage from the Layout pane is an explicit edit.
 	w("src/components/ai-edition/RightPanes.tsx", "LayoutPane", "save", "gesture"),
+	// Guofeng effects picked from the presets menu: adding a seal, applying an
+	// effect and clearing them are each an explicit edit.
+	w("src/components/ai-edition/StylePresetsMenu.tsx", "addGuofengSeal", "save", "gesture"),
+	w("src/components/ai-edition/StylePresetsMenu.tsx", "applyGuofengEffect", "save", "gesture"),
+	w("src/components/ai-edition/StylePresetsMenu.tsx", "clearGuofengEffects", "save", "gesture"),
 	// Drag previews and rollbacks never record; only release commits the gesture.
 	w("src/components/ai-edition/v4/LayoutLane.tsx", "cancel", "set", "automatic"),
 	w("src/components/ai-edition/v4/LayoutLane.tsx", "finish", "save", "gesture"),

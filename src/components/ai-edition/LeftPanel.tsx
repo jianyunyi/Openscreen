@@ -36,7 +36,6 @@ import {
 	PROVIDER_DEFINITIONS,
 	type ReasoningEffort,
 } from "../../../electron/ai-edition/provider-registry";
-import { AiSkillsBar } from "./AiSkillsBar";
 import { ChatUsageSummary } from "./ChatUsageSummary";
 import { ChatWelcome } from "./ChatWelcome";
 import { canSendChat } from "./chatAvailability";
@@ -44,6 +43,10 @@ import { adoptStoredUserMessage } from "./chatTranscript";
 import { ChatHistoryModal } from "./Modals";
 import styles from "./NewEditorShell.module.css";
 import { useChatBudget } from "./useChatBudget";
+
+/** Smallest composer dock the drag handle allows, and the history it must leave behind. */
+const MIN_COMPOSER_HEIGHT = 190;
+const MIN_CONVERSATION_HEIGHT = 160;
 
 interface ChatDisplayMessage {
 	usage?: AgentTurnUsage;
@@ -737,6 +740,7 @@ function ThinkingBlock({
 export function ChatStripPanel() {
 	const t = useScopedT("editor");
 	const tc = useScopedT("common");
+	const isZh = useIsZh();
 	// The Auto-enhance confirmation is timeline-owned copy, fired from here —
 	// see the prompt-bus effect below.
 	const tTimeline = useScopedT("timeline");
@@ -783,6 +787,52 @@ export function ChatStripPanel() {
 	if (viewRef.current.projectId !== projectId) viewVersionRef.current += 1;
 	viewRef.current = { projectId, sessionId: activeSessionId };
 	const scrollRef = useRef<HTMLDivElement | null>(null);
+	// The composer dock (recipes + input) can be resized against the conversation: a short
+	// window used to leave the history a couple of lines while the fixed blocks below it
+	// kept their full height. `null` means "auto", which is the current look until the user
+	// drags the handle; the value is persisted like the sidebar width.
+	const panelRef = useRef<HTMLElement | null>(null);
+	const composerDockRef = useRef<HTMLDivElement | null>(null);
+	const [composerHeight, setComposerHeight] = useState<number | null>(() => {
+		try {
+			const raw = Number(globalThis.localStorage?.getItem?.("zhique.aiComposerHeight.v1"));
+			return Number.isFinite(raw) && raw >= MIN_COMPOSER_HEIGHT ? raw : null;
+		} catch {
+			return null;
+		}
+	});
+	const handleComposerResizeStart = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+		event.preventDefault();
+		const dock = composerDockRef.current;
+		if (!dock) return;
+		const startY = event.clientY;
+		const startHeight = dock.getBoundingClientRect().height;
+		const panelHeight = panelRef.current?.getBoundingClientRect().height ?? 0;
+		// Keep at least MIN_CONVERSATION_HEIGHT for the history, so neither side can vanish.
+		const maxHeight = Math.max(
+			MIN_COMPOSER_HEIGHT,
+			Math.round(panelHeight - MIN_CONVERSATION_HEIGHT),
+		);
+		let latest = startHeight;
+		const onMove = (moveEvent: PointerEvent) => {
+			latest = Math.max(
+				MIN_COMPOSER_HEIGHT,
+				Math.min(maxHeight, Math.round(startHeight + (startY - moveEvent.clientY))),
+			);
+			setComposerHeight(latest);
+		};
+		const onUp = () => {
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			try {
+				globalThis.localStorage?.setItem?.("zhique.aiComposerHeight.v1", String(latest));
+			} catch {
+				// ignore storage write errors
+			}
+		};
+		window.addEventListener("pointermove", onMove);
+		window.addEventListener("pointerup", onUp);
+	}, []);
 	// ponytail: live reasoning trace for the in-flight turn. Reset at send()
 	// start; deltas append through the chat-event subscription; once the run
 	// resolves we copy it onto the assistant message and clear it.
@@ -1238,6 +1288,36 @@ export function ChatStripPanel() {
 		void send(pendingPrompt);
 	}, [pendingPrompt, projectId, busy, consumePrompt, canChat, tTimeline]);
 
+	// The send button is never a dead click: every reason a message cannot leave is said
+	// out loud. It used to render `onClick: undefined` while busy / projectless / empty,
+	// which reads as a broken button — the user has no way to tell why nothing happened.
+	const handleSendClick = () => {
+		if (busy || runRef.current) {
+			toast.info(
+				pick(
+					isZh,
+					"正在生成回复，请稍候或先停止当前回复",
+					"Replying — wait or stop the current turn",
+				),
+			);
+			return;
+		}
+		if (!projectId) {
+			toast.info(pick(isZh, "请先打开或录制一个项目", "Open or record a project first"));
+			return;
+		}
+		if (!canChat) {
+			toast.error(t("chat.composerDisabledNoProvider"));
+			openProviderSettings();
+			return;
+		}
+		if (!input.trim()) {
+			composerRef.current?.focus();
+			return;
+		}
+		void send();
+	};
+
 	// ponytail: per-user-message rewind. Pops a confirmation popover, then
 	// asks the main process to roll the session + document back to the
 	// snapshot taken right before the user hit Send. axcut parity.
@@ -1562,7 +1642,7 @@ export function ChatStripPanel() {
 	);
 
 	return (
-		<aside className={styles.panel}>
+		<aside className={styles.panel} ref={panelRef}>
 			<div className={styles.panelHeader}>
 				<div className={styles.chatStrip}>
 					<div className={styles.chatStripRow}>
@@ -2030,175 +2110,217 @@ export function ChatStripPanel() {
 				)}
 			</div>
 
-			<AiSkillsBar disabled={busy} onRunSelected={(prompt) => void send(prompt)} />
-			<CreatorRecipesBar disabled={busy} />
-
-			<div className={styles.chatInput}>
-				<textarea
-					ref={composerRef}
-					placeholder={
-						canChat ? t("chat.composerPlaceholder") : t("chat.composerDisabledNoProvider")
+			<div
+				role="separator"
+				aria-orientation="horizontal"
+				aria-label={pick(
+					isZh,
+					"拖拽调节输入框与对话窗口高度（双击恢复默认）",
+					"Drag to resize the composer and conversation (double-click to reset)",
+				)}
+				title={pick(
+					isZh,
+					"拖拽调节输入框与对话窗口高度（双击恢复默认）",
+					"Drag to resize the composer and conversation (double-click to reset)",
+				)}
+				onPointerDown={handleComposerResizeStart}
+				onDoubleClick={() => {
+					setComposerHeight(null);
+					try {
+						globalThis.localStorage?.removeItem?.("zhique.aiComposerHeight.v1");
+					} catch {
+						// ignore storage write errors
 					}
-					value={input}
-					disabled={!canChat}
-					onChange={(e) => setInput(e.target.value)}
-					onKeyDown={(e) => {
-						if (e.key === "Enter" && !e.shiftKey) {
-							if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-							e.preventDefault();
-							void send();
+				}}
+				className={styles.composerResizeHandle}
+			>
+				<span />
+			</div>
+
+			<div
+				ref={composerDockRef}
+				className={styles.composerDock}
+				style={composerHeight === null ? undefined : { height: composerHeight }}
+			>
+				<CreatorRecipesBar disabled={busy} />
+
+				<div className={styles.chatInput}>
+					<textarea
+						ref={composerRef}
+						placeholder={
+							canChat ? t("chat.composerPlaceholder") : t("chat.composerDisabledNoProvider")
 						}
-					}}
-				/>
-				<div className={styles.actions}>
-					<button
-						ref={modelButtonRef}
-						type="button"
-						className={styles.modelPicker}
-						aria-label={t("chat.modelLabel")}
-						aria-haspopup="menu"
-						aria-expanded={modelPopoverOpen}
-						onClick={toggleModelPopoverOpen}
-					>
-						<svg
-							width={12}
-							height={12}
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							strokeLinejoin="round"
+						value={input}
+						disabled={!canChat}
+						onChange={(e) => setInput(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Enter" && !e.shiftKey) {
+								if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+								e.preventDefault();
+								void send();
+							}
+						}}
+					/>
+					<div className={styles.actions}>
+						<button
+							ref={modelButtonRef}
+							type="button"
+							className={styles.modelPicker}
+							aria-label={t("chat.modelLabel")}
+							aria-haspopup="menu"
+							aria-expanded={modelPopoverOpen}
+							onClick={toggleModelPopoverOpen}
 						>
-							<line x1="3" y1="6" x2="21" y2="6" />
-							<line x1="3" y1="12" x2="21" y2="12" />
-							<line x1="3" y1="18" x2="21" y2="18" />
-						</svg>
-						{/* Mono is for the model ID; the "set one up" prompt is words. */}
-						<span style={llmConfig ? undefined : { fontFamily: "var(--font-body)" }}>
-							{modelLabel}
-						</span>
-					</button>
-					{reasoningLabel ? (
-						// The shared popover, for its Escape and outside click (#1039); Escape goes no
-						// further, so nothing else bound to it acts on the same press.
-						<Popover open={reasoningOpen} onOpenChange={setReasoningOpen}>
-							<PopoverTrigger asChild>
+							<svg
+								width={12}
+								height={12}
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="2"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+							>
+								<line x1="3" y1="6" x2="21" y2="6" />
+								<line x1="3" y1="12" x2="21" y2="12" />
+								<line x1="3" y1="18" x2="21" y2="18" />
+							</svg>
+							{/* Mono is for the model ID; the "set one up" prompt is words. */}
+							<span style={llmConfig ? undefined : { fontFamily: "var(--font-body)" }}>
+								{modelLabel}
+							</span>
+						</button>
+						{reasoningLabel ? (
+							// The shared popover, for its Escape and outside click (#1039); Escape goes no
+							// further, so nothing else bound to it acts on the same press.
+							<Popover open={reasoningOpen} onOpenChange={setReasoningOpen}>
+								<PopoverTrigger asChild>
+									<button
+										type="button"
+										className={styles.reasoningBtn}
+										aria-label={t("chat.reasoningEffortLabel")}
+										aria-haspopup="menu"
+										aria-expanded={reasoningOpen}
+									>
+										<span className={styles.chip}>
+											<span className={styles.d} />
+											{reasoningLabel}
+										</span>
+									</button>
+								</PopoverTrigger>
+								<PopoverContent
+									side="top"
+									align="start"
+									animated={false}
+									className="w-auto border-0 bg-transparent p-0 shadow-none"
+									onEscapeKeyDown={(event) => event.stopPropagation()}
+								>
+									<div
+										role="menu"
+										style={{
+											minWidth: 160,
+											background: "var(--surface)",
+											border: "1px solid var(--border)",
+											borderRadius: "var(--r-md)",
+											boxShadow: "var(--elev-pop)",
+											padding: 4,
+										}}
+									>
+										{getReasoningEffortOptions(llmConfig?.provider ?? "").map((option) => (
+											<button
+												type="button"
+												key={option}
+												role="menuitem"
+												disabled={reasoningBusy}
+												onClick={() => void selectReasoningEffort(option)}
+												style={{
+													display: "flex",
+													alignItems: "center",
+													justifyContent: "space-between",
+													gap: 8,
+													width: "100%",
+													padding: "6px 10px",
+													border: "none",
+													background:
+														option === currentReasoningEffort
+															? "var(--accent-soft)"
+															: "transparent",
+													color: "var(--fg)",
+													borderRadius: "var(--r-sm)",
+													cursor: "pointer",
+													fontSize: 13,
+												}}
+											>
+												{getReasoningEffortLabel(llmConfig?.provider ?? "", option)}
+												{option === currentReasoningEffort ? <Check size={12} /> : null}
+											</button>
+										))}
+									</div>
+								</PopoverContent>
+							</Popover>
+						) : null}
+						{modelPopoverOpen && modelPopoverRect && llmConfig ? (
+							<ModelQuickPopover
+								anchorRect={modelPopoverRect}
+								llmConfig={llmConfig}
+								connectedProviders={connectedProviders ?? []}
+								presets={presets}
+								onClose={() => setModelPopoverOpen(false)}
+								onConfigChange={() => void refreshLlm()}
+								onOpenFullSettings={openProviderSettings}
+							/>
+						) : null}
+						{/* `aria-disabled`, not `disabled`: this is where "Set up a provider" is said, and a
+					    natively disabled button takes no pointer events, so nothing could show it. */}
+						{busy ? (
+							<Tooltip content={stopping ? t("chat.stopping") : t("chat.stop")} side="top">
 								<button
 									type="button"
-									className={styles.reasoningBtn}
-									aria-label={t("chat.reasoningEffortLabel")}
-									aria-haspopup="menu"
-									aria-expanded={reasoningOpen}
+									className={styles.sendBtn}
+									aria-label={t("chat.stop")}
+									aria-disabled={stopping || undefined}
+									onClick={stopping ? undefined : () => void stop()}
 								>
-									<span className={styles.chip}>
-										<span className={styles.d} />
-										{reasoningLabel}
-									</span>
+									<Square size={14} fill="currentColor" />
 								</button>
-							</PopoverTrigger>
-							<PopoverContent
-								side="top"
-								align="start"
-								animated={false}
-								className="w-auto border-0 bg-transparent p-0 shadow-none"
-								onEscapeKeyDown={(event) => event.stopPropagation()}
+							</Tooltip>
+						) : (
+							<Tooltip
+								content={
+									!canChat
+										? t("chat.composerDisabledNoProvider")
+										: !projectId
+											? pick(isZh, "请先打开或录制一个项目", "Open or record a project first")
+											: input.trim()
+												? t("chat.send")
+												: pick(isZh, "输入内容后发送", "Type a message to send")
+								}
+								shortcut={canChat ? "Enter" : undefined}
 							>
-								<div
-									role="menu"
-									style={{
-										minWidth: 160,
-										background: "var(--surface)",
-										border: "1px solid var(--border)",
-										borderRadius: "var(--r-md)",
-										boxShadow: "var(--elev-pop)",
-										padding: 4,
-									}}
+								<button
+									type="button"
+									className={styles.sendBtn}
+									aria-label={t("chat.send")}
+									aria-disabled={sendDisabled || undefined}
+									onClick={handleSendClick}
 								>
-									{getReasoningEffortOptions(llmConfig?.provider ?? "").map((option) => (
-										<button
-											type="button"
-											key={option}
-											role="menuitem"
-											disabled={reasoningBusy}
-											onClick={() => void selectReasoningEffort(option)}
-											style={{
-												display: "flex",
-												alignItems: "center",
-												justifyContent: "space-between",
-												gap: 8,
-												width: "100%",
-												padding: "6px 10px",
-												border: "none",
-												background:
-													option === currentReasoningEffort ? "var(--accent-soft)" : "transparent",
-												color: "var(--fg)",
-												borderRadius: "var(--r-sm)",
-												cursor: "pointer",
-												fontSize: 13,
-											}}
-										>
-											{getReasoningEffortLabel(llmConfig?.provider ?? "", option)}
-											{option === currentReasoningEffort ? <Check size={12} /> : null}
-										</button>
-									))}
-								</div>
-							</PopoverContent>
-						</Popover>
-					) : null}
-					{modelPopoverOpen && modelPopoverRect && llmConfig ? (
-						<ModelQuickPopover
-							anchorRect={modelPopoverRect}
-							llmConfig={llmConfig}
-							connectedProviders={connectedProviders ?? []}
-							presets={presets}
-							onClose={() => setModelPopoverOpen(false)}
-							onConfigChange={() => void refreshLlm()}
-							onOpenFullSettings={openProviderSettings}
-						/>
-					) : null}
-					{/* `aria-disabled`, not `disabled`: this is where "Set up a provider" is said, and a
-					    natively disabled button takes no pointer events, so nothing could show it. */}
-					{busy ? (
-						<Tooltip content={stopping ? t("chat.stopping") : t("chat.stop")} side="top">
-							<button
-								type="button"
-								className={styles.sendBtn}
-								aria-label={t("chat.stop")}
-								aria-disabled={stopping || undefined}
-								onClick={stopping ? undefined : () => void stop()}
-							>
-								<Square size={14} fill="currentColor" />
-							</button>
-						</Tooltip>
-					) : (
-						<Tooltip
-							content={canChat ? t("chat.send") : t("chat.composerDisabledNoProvider")}
-							shortcut={canChat ? "Enter" : undefined}
-						>
-							<button
-								type="button"
-								className={styles.sendBtn}
-								aria-label={t("chat.send")}
-								aria-disabled={sendDisabled || undefined}
-								onClick={sendDisabled ? undefined : () => void send()}
-							>
-								<svg
-									width={14}
-									height={14}
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="2"
-									strokeLinecap="round"
-									strokeLinejoin="round"
-								>
-									<path d="M3.714 3.048a.498.498 0 0 0-.683.627l2.843 7.627a2 2 0 0 1 0 1.396l-2.843 7.627a.498.498 0 0 0 .683.627l18-8.5a.5.5 0 0 0 0-.904Z" />
-									<path d="M6 12h16" />
-								</svg>
-							</button>
-						</Tooltip>
-					)}
+									<svg
+										width={14}
+										height={14}
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										strokeWidth="2"
+										strokeLinecap="round"
+										strokeLinejoin="round"
+									>
+										<path d="M3.714 3.048a.498.498 0 0 0-.683.627l2.843 7.627a2 2 0 0 1 0 1.396l-2.843 7.627a.498.498 0 0 0 .683.627l18-8.5a.5.5 0 0 0 0-.904Z" />
+										<path d="M6 12h16" />
+									</svg>
+								</button>
+							</Tooltip>
+						)}
+					</div>
 				</div>
 			</div>
 			<ChatHistoryModal

@@ -242,6 +242,59 @@
 }
 .panel > .panelBody {
 	flex: 1 1 0;
+	min-height: 120px;
+}
+
+/* The recipes + composer block, resized against the conversation by the handle above it.
+   Without an explicit height it keeps its natural size, which is the look before a drag. */
+.panel > .composerDock {
+	flex: 0 0 auto;
+	display: flex;
+	flex-direction: column;
+	/* A stored height must never leave the conversation with nothing: the panel can be
+	   resized shorter than it was when the handle was dragged. */
+	max-height: calc(100% - 160px);
+	min-height: 0;
+	overflow: hidden;
+}
+
+.composerDock > .chatInput {
+	flex: 0 0 auto;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+/* The recipes block gives way first when the dock is dragged short. */
+.composerDock > :first-child {
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.composerResizeHandle {
+	flex: 0 0 auto;
+	height: 10px;
+	margin: -4px 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: row-resize;
+	user-select: none;
+	touch-action: none;
+	z-index: 5;
+}
+
+.composerResizeHandle > span {
+	width: 36px;
+	height: 3px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--border-hi) 70%, transparent);
+	transition: background var(--motion-fast) var(--ease);
+}
+
+.composerResizeHandle:hover > span,
+.composerResizeHandle:active > span {
+	background: var(--accent);
 }
 .panelBody {
 	overflow-y: auto;

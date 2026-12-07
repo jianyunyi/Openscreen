@@ -513,7 +513,10 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 				{/* Multi-Track Timeline Canvas */}
 				<div className="flex-1 min-h-0 px-4 py-3 flex gap-3 overflow-hidden">
 					{/* Far-Left Track Type Icons */}
-					<div className="w-7 shrink-0 flex flex-col justify-between pt-[26px] pb-1.5 items-center text-[#8C9098]">
+					<div className="w-7 shrink-0 flex flex-col justify-center gap-1.5 items-center text-[#8C9098]">
+						{/* Mirrors the ruler's 22px row so the icons stay level with the lanes
+						    when the stack is centred in a taller panel. */}
+						<div className="h-[22px]" aria-hidden="true" />
 						<div className="h-[38px] flex items-center justify-center" title="视频轨">
 							<Video className="w-[17px] h-[17px]" strokeWidth={1.6} />
 						</div>
@@ -545,7 +548,7 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 								openContextMenu(e, "lane");
 							}}
 							style={{ width: `${Math.round(zoomLevel * 100)}%`, minWidth: "100%" }}
-							className="relative flex flex-col justify-between cursor-ew-resize shrink-0"
+							className="relative flex flex-col justify-center gap-1.5 cursor-ew-resize shrink-0"
 						>
 							{/* Dotted Time Ruler */}
 							<div className="h-[22px] flex items-center justify-between text-[10.5px] font-mono tabular-nums text-[#8A8E96] relative">
@@ -808,7 +811,7 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 							</div>
 
 							{/* Track 3: Text / Effect / Filter Capsule Lane */}
-							<div className="h-[34px] relative flex items-center mb-1">
+							<div className="h-[34px] relative flex items-center">
 								<div className="absolute inset-x-0 top-1/2 h-px bg-white/[0.05] pointer-events-none" />
 								{overlayClips.map((ov) => {
 									const isSelected = ov.id === selectedOverlayId && activeTrackType === "overlay";
