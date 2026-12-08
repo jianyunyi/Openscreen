@@ -72,6 +72,7 @@ import { setDisplaySleepBlocked } from "./recording/displaySleepBlocker";
 import { RecordingsDirManager } from "./recording/recordingsDirManager";
 import { offersStarPrompt, REPO_URL, storeReviewUrl } from "./star-prompt";
 import { registerSttIpc, shutdownStt } from "./stt";
+import { registerCrashTelemetryHandlers } from "./telemetry";
 import { checkLatestRelease } from "./update-checker";
 import {
 	doNotTrack,
@@ -136,6 +137,7 @@ disableHttpCacheForDevServer(app.commandLine, process.env);
 app.commandLine.appendSwitch("proxy-bypass-list", "<-loopback>");
 
 installMainProcessErrorGuards();
+registerCrashTelemetryHandlers();
 
 const recordingsDirManager = new RecordingsDirManager(app.getPath("userData"), () => isRecording);
 
