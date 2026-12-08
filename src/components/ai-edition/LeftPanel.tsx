@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Crown, Loader2, Square, X } from "lucide-react";
+import { ArrowLeft, Check, ClipboardCheck, Crown, Loader2, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip } from "@/components/ui/tooltip";
 import { useEditorDialogActions, useEditorDialogSection } from "@/contexts/EditorDialogsContext";
 import { useScopedT } from "@/contexts/I18nContext";
+import { buildEditPlan, type EditPlan } from "@/lib/ai-edition/editPlan";
 import { applyCreatorRecipe, type CreatorRecipeId } from "@/lib/ai-edition/recipes/creatorRecipes";
 import { useAiSkillsStore } from "@/lib/ai-edition/skills";
 import {
@@ -40,6 +41,7 @@ import { ChatUsageSummary } from "./ChatUsageSummary";
 import { ChatWelcome } from "./ChatWelcome";
 import { canSendChat } from "./chatAvailability";
 import { adoptStoredUserMessage } from "./chatTranscript";
+import { EditPlanCard } from "./EditPlanCard";
 import { ChatHistoryModal } from "./Modals";
 import styles from "./NewEditorShell.module.css";
 import { useChatBudget } from "./useChatBudget";
@@ -475,7 +477,15 @@ const CREATOR_RECIPE_BUTTONS: ReadonlyArray<{
 	},
 ];
 
-function CreatorRecipesBar({ disabled }: { disabled?: boolean }) {
+function CreatorRecipesBar({
+	disabled,
+	reviewBeforeApply,
+	onPreviewPlan,
+}: {
+	disabled?: boolean;
+	reviewBeforeApply?: boolean;
+	onPreviewPlan?: (plan: EditPlan) => void;
+}) {
 	const [applyingId, setApplyingId] = useState<CreatorRecipeId | null>(null);
 	const isPro = useCommercialStore((s) => s.isPro);
 	const dailyAiUsed = useCommercialStore((s) => s.dailyAiUsed);
@@ -511,10 +521,27 @@ function CreatorRecipesBar({ disabled }: { disabled?: boolean }) {
 				const autoZoomSuggestions = getTelemetry
 					? await collectAutoZoomSuggestionsForDocument(doc, getTelemetry)
 					: [];
-				const latestDoc = useProjectStore.getState().document ?? doc;
+				const storeState = useProjectStore.getState();
+				const latestDoc = storeState.document ?? doc;
+				const baseRevision = storeState.revision;
 				const result = applyCreatorRecipe(latestDoc, recipeId, {
 					autoZoomSuggestions,
 				});
+				if (reviewBeforeApply && onPreviewPlan) {
+					const meta = CREATOR_RECIPE_BUTTONS.find((r) => r.id === recipeId);
+					const plan = buildEditPlan({
+						source: "recipe",
+						label: meta ? meta.label[zh ? "zh" : "en"] : recipeId,
+						beforeDocument: latestDoc,
+						proposedDocument: result.document,
+						baseRevision,
+					});
+					onPreviewPlan(plan);
+					toast.info(
+						pick(zh, "已生成模板剪辑计划，请审阅并确认应用", "Recipe edit plan ready for review"),
+					);
+					return;
+				}
 				const saved = await useProjectStore
 					.getState()
 					.saveDocument(result.document, { history: true });
@@ -537,7 +564,7 @@ function CreatorRecipesBar({ disabled }: { disabled?: boolean }) {
 				setApplyingId(null);
 			}
 		},
-		[applyingId, disabled],
+		[applyingId, disabled, onPreviewPlan, reviewBeforeApply],
 	);
 
 	return (
@@ -745,7 +772,73 @@ export function ChatStripPanel() {
 	// see the prompt-bus effect below.
 	const tTimeline = useScopedT("timeline");
 	const projectId = useProjectStore((s) => s.projectId);
+	const liveRevision = useProjectStore((s) => s.revision);
 	const [messages, setMessages] = useState<ChatDisplayMessage[]>([]);
+	const [reviewBeforeApply, setReviewBeforeApply] = useState<boolean>(() => {
+		try {
+			return globalThis.localStorage?.getItem?.("zhique.aiReviewBeforeApply.v1") === "1";
+		} catch {
+			return false;
+		}
+	});
+	const [pendingEditPlan, setPendingEditPlan] = useState<EditPlan | null>(null);
+	const [applyingPlan, setApplyingPlan] = useState(false);
+
+	const toggleReviewBeforeApply = useCallback(() => {
+		setReviewBeforeApply((prev) => {
+			const next = !prev;
+			try {
+				globalThis.localStorage?.setItem?.("zhique.aiReviewBeforeApply.v1", next ? "1" : "0");
+			} catch {
+				// ignore storage errors
+			}
+			return next;
+		});
+	}, []);
+
+	useEffect(() => {
+		void projectId;
+		setPendingEditPlan(null);
+	}, [projectId]);
+
+	const handleApplyPendingPlan = useCallback(
+		async (options?: { ignoreConflict?: boolean }) => {
+			if (!pendingEditPlan || applyingPlan) return;
+			setApplyingPlan(true);
+			try {
+				const applied = await applyAgentDocumentIfCurrent(
+					pendingEditPlan.proposedDocument,
+					options?.ignoreConflict ? undefined : pendingEditPlan.baseRevision,
+				);
+				if (applied === "applied") {
+					setPendingEditPlan(null);
+					toast.success(
+						pick(
+							isZhNow(),
+							"已按计划应用剪辑（支持 Ctrl+Z 撤销）",
+							"Edit plan applied (Ctrl+Z to undo)",
+						),
+					);
+				} else if (applied === "conflict") {
+					toast.warning(t("chat.agentEditConflict"));
+				} else if (applied === "save-failed") {
+					toast.error(t("chat.applyEditsFailed"));
+				}
+			} catch (error) {
+				toast.error(t("chat.applyEditsFailed"), {
+					description: error instanceof Error ? error.message : String(error),
+				});
+			} finally {
+				setApplyingPlan(false);
+			}
+		},
+		[applyingPlan, pendingEditPlan, t],
+	);
+
+	const handleDiscardPendingPlan = useCallback(() => {
+		setPendingEditPlan(null);
+		toast.info(pick(isZhNow(), "已放弃本次剪辑计划", "Edit plan discarded"));
+	}, []);
 	const [input, setInput] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [stopping, setStopping] = useState(false);
@@ -1149,7 +1242,7 @@ export function ChatStripPanel() {
 			// Stop returns the completed tools' aggregate too: commit it once so the
 			// entire turn has one save and one undo step, regardless of tool count.
 			const effectivePrompt = useAiSkillsStore.getState().buildPromptWithSkills(text);
-			const { result, applyDocument } = await runAgentTurn((documentSnapshot) =>
+			const { result, applyDocument, snapshot, revision } = await runAgentTurn((documentSnapshot) =>
 				nativeBridgeClient.aiEdition.chatRun(
 					projectId,
 					sessionId,
@@ -1160,36 +1253,51 @@ export function ChatStripPanel() {
 			);
 			if (!isCurrent()) return;
 			if (result.document) {
-				const applyEdits = async (options?: { ignoreConflict?: boolean }) => {
-					try {
-						const applied = await applyDocument(options);
-						if (applied === "save-failed") toast.error(t("chat.applyEditsFailed"));
-						return applied;
-					} catch (error) {
-						toast.error(t("chat.applyEditsFailed"), {
-							description: error instanceof Error ? error.message : String(error),
-						});
-						return "malformed" as const;
-					}
-				};
-				const applied = await applyEdits();
-				if (!isCurrent()) return;
-				if (applied === "conflict")
-					toast.warning(t("chat.agentEditConflict"), {
-						duration: Number.POSITIVE_INFINITY,
-						action: {
-							label: t("chat.applyAnyway"),
-							onClick: () => {
-								if (
-									latestRunIdRef.current !== run.id ||
-									viewRef.current.projectId !== projectId ||
-									viewRef.current.sessionId !== sessionId
-								)
-									return;
-								void applyEdits({ ignoreConflict: true });
+				const builtPlan =
+					reviewBeforeApply && snapshot
+						? buildEditPlan({
+								source: "chat",
+								label: text,
+								beforeDocument: snapshot,
+								proposedDocument: result.document,
+								baseRevision: revision,
+								toolCalls: result.assistantMessage?.toolCalls,
+							})
+						: null;
+				if (builtPlan && builtPlan.hasChanges) {
+					setPendingEditPlan(builtPlan);
+				} else {
+					const applyEdits = async (options?: { ignoreConflict?: boolean }) => {
+						try {
+							const applied = await applyDocument(options);
+							if (applied === "save-failed") toast.error(t("chat.applyEditsFailed"));
+							return applied;
+						} catch (error) {
+							toast.error(t("chat.applyEditsFailed"), {
+								description: error instanceof Error ? error.message : String(error),
+							});
+							return "malformed" as const;
+						}
+					};
+					const applied = await applyEdits();
+					if (!isCurrent()) return;
+					if (applied === "conflict")
+						toast.warning(t("chat.agentEditConflict"), {
+							duration: Number.POSITIVE_INFINITY,
+							action: {
+								label: t("chat.applyAnyway"),
+								onClick: () => {
+									if (
+										latestRunIdRef.current !== run.id ||
+										viewRef.current.projectId !== projectId ||
+										viewRef.current.sessionId !== sessionId
+									)
+										return;
+									void applyEdits({ ignoreConflict: true });
+								},
 							},
-						},
-					});
+						});
+				}
 			}
 			setMessages((prev) => adoptStoredUserMessage(prev, optimisticUserId, result));
 			// A rewind confirmation opened during the turn names the message too. Stored without a
@@ -2110,6 +2218,16 @@ export function ChatStripPanel() {
 				)}
 			</div>
 
+			{pendingEditPlan ? (
+				<EditPlanCard
+					plan={pendingEditPlan}
+					liveRevision={liveRevision}
+					applying={applyingPlan}
+					onApply={(opts) => void handleApplyPendingPlan(opts)}
+					onDiscard={handleDiscardPendingPlan}
+				/>
+			) : null}
+
 			<div
 				role="separator"
 				aria-orientation="horizontal"
@@ -2142,7 +2260,11 @@ export function ChatStripPanel() {
 				className={styles.composerDock}
 				style={composerHeight === null ? undefined : { height: composerHeight }}
 			>
-				<CreatorRecipesBar disabled={busy} />
+				<CreatorRecipesBar
+					disabled={busy}
+					reviewBeforeApply={reviewBeforeApply}
+					onPreviewPlan={setPendingEditPlan}
+				/>
 
 				<div className={styles.chatInput}>
 					<textarea
@@ -2270,6 +2392,37 @@ export function ChatStripPanel() {
 								onOpenFullSettings={openProviderSettings}
 							/>
 						) : null}
+						<Tooltip
+							content={pick(
+								isZh,
+								reviewBeforeApply
+									? "计划审阅模式已开启：AI 剪辑后先展示改动清单与审计结果，确认后再写入时间轴"
+									: "开启计划审阅模式（Plan · Audit · Apply）：应用前先预览改动清单",
+								reviewBeforeApply
+									? "Plan review enabled: preview & audit edits before applying"
+									: "Enable Plan · Audit · Apply preview before applying edits",
+							)}
+						>
+							<button
+								type="button"
+								aria-pressed={reviewBeforeApply}
+								aria-label={pick(isZh, "先审阅剪辑计划", "Review edit plan")}
+								onClick={toggleReviewBeforeApply}
+								className={styles.reasoningBtn}
+								style={{
+									background: reviewBeforeApply ? "var(--accent-soft)" : "transparent",
+									color: reviewBeforeApply ? "var(--accent)" : "var(--muted)",
+									borderColor: reviewBeforeApply
+										? "color-mix(in srgb, var(--accent) 45%, transparent)"
+										: "transparent",
+								}}
+							>
+								<span className={styles.chip}>
+									<ClipboardCheck size={12} />
+									{pick(isZh, "先审阅", "Plan")}
+								</span>
+							</button>
+						</Tooltip>
 						{/* `aria-disabled`, not `disabled`: this is where "Set up a provider" is said, and a
 					    natively disabled button takes no pointer events, so nothing could show it. */}
 						{busy ? (

@@ -67,6 +67,9 @@ export async function applyAgentDocumentIfCurrent(
 
 export interface AgentTurn<T> {
 	result: T;
+	/** Snapshot and revision captured right before running this turn. */
+	snapshot: AxcutDocument | undefined;
+	revision: number;
 	/**
 	 * Apply this turn's document, if it produced one, against the revision the agent
 	 * was actually given. `ignoreConflict` is the user answering the conflict toast.
@@ -93,6 +96,8 @@ export async function runAgentTurn<T extends { document?: unknown }>(
 	const result = await run(snapshot);
 	return {
 		result,
+		snapshot,
+		revision,
 		applyDocument: async ({ ignoreConflict = false } = {}) => {
 			// No document open means the agent ran text-only, against an empty stand-in that
 			// still carries the real project id. If it edited that and the revision happened
