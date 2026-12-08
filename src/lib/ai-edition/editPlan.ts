@@ -1,4 +1,4 @@
-import type { AiEditionToolCallSummary } from "@/native/contracts";
+import type { AiEditionToolCallSummary } from "../../native/contracts";
 import { type AxcutDocument, ensureDocument } from "./schema";
 
 export type EditPlanKind =

@@ -317,8 +317,10 @@ describe("the MCP tool surface", () => {
 			"setProjectInfo",
 			"importMedia",
 			"removeMedia",
+			"applyCreatorRecipe",
 			"createCheckpoint",
 			"restoreCheckpoint",
+			"auditProjectPlan",
 			// The same as `openscreen mcp` serves (#1174).
 			"listSources",
 			"startRecording",
@@ -1104,5 +1106,49 @@ describe("the HTTP guard", () => {
 
 	it("rejects any path but the endpoint", async () => {
 		expect((await post({ Authorization: `Bearer ${TOKEN}` }, "/other")).status).toBe(404);
+	});
+});
+
+describe("applyCreatorRecipe & auditProjectPlan MCP tools", () => {
+	it("applies a creator recipe through the live editor and audits diffs against checkpoint", async () => {
+		const mcp = await connect(new FakeEditor());
+		const cpRes = await mcp.callTool({ name: "createCheckpoint", arguments: {} });
+		const { checkpointId } = JSON.parse((cpRes.content[0] as { text: string }).text) as {
+			checkpointId: string;
+		};
+
+		const recipeRes = await mcp.callTool({
+			name: "applyCreatorRecipe",
+			arguments: { recipeId: "xiaohongshu-9-16", bannerTitle: "效率神器推荐" },
+		});
+		expect(recipeRes.isError).toBeFalsy();
+		const recipePayload = JSON.parse((recipeRes.content[0] as { text: string }).text) as {
+			ok: boolean;
+			aspectRatio: string;
+			addedTitleAnnotation: boolean;
+		};
+		expect(recipePayload.ok).toBe(true);
+		expect(recipePayload.aspectRatio).toBe("9:16");
+		expect(recipePayload.addedTitleAnnotation).toBe(true);
+
+		const auditRes = await mcp.callTool({
+			name: "auditProjectPlan",
+			arguments: { checkpointId },
+		});
+		expect(auditRes.isError).toBeFalsy();
+		const auditPayload = JSON.parse((auditRes.content[0] as { text: string }).text) as {
+			ok: boolean;
+			comparedAgainstCheckpoint: string;
+			hasChanges: boolean;
+			items: Array<{ kind: string }>;
+			audits: Array<{ code: string }>;
+		};
+		expect(auditPayload.ok).toBe(true);
+		expect(auditPayload.comparedAgainstCheckpoint).toBe(checkpointId);
+		expect(auditPayload.hasChanges).toBe(true);
+		expect(auditPayload.items.map((i) => i.kind)).toEqual(
+			expect.arrayContaining(["layout", "annotation"]),
+		);
+		expect(auditPayload.audits.map((a) => a.code)).toContain("schema-valid");
 	});
 });

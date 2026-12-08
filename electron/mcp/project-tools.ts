@@ -11,7 +11,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { createId } from "../../src/lib/ai-edition/document/ids";
+import {
+	buildEditPlan,
+	formatEditPlanAudit,
+	formatEditPlanItem,
+} from "../../src/lib/ai-edition/editPlan";
+import { applyCreatorRecipe } from "../../src/lib/ai-edition/recipes/creatorRecipes";
 import type { AxcutAsset, AxcutDocument } from "../../src/lib/ai-edition/schema";
+import type { AutoZoomSuggestion } from "../../src/lib/ai-edition/timeline/zoom-suggestions";
 import type { AgentToolExecution } from "../ai-edition/agent-tools";
 import {
 	assetKindForPath,
@@ -24,12 +31,14 @@ import type { OpenedVideo } from "./hidden-video";
 export const SET_PROJECT_INFO_TOOL = "setProjectInfo";
 export const IMPORT_MEDIA_TOOL = "importMedia";
 export const REMOVE_MEDIA_TOOL = "removeMedia";
+export const APPLY_CREATOR_RECIPE_TOOL = "applyCreatorRecipe";
 
 /** The runner's edits to a project that are not the document executor's. */
 export const PROJECT_EDIT_TOOLS: ReadonlySet<string> = new Set([
 	SET_PROJECT_INFO_TOOL,
 	IMPORT_MEDIA_TOOL,
 	REMOVE_MEDIA_TOOL,
+	APPLY_CREATOR_RECIPE_TOOL,
 ]);
 
 const setProjectInfoArgs = z.object({
@@ -55,6 +64,24 @@ const removeMediaArgs = z.object({
 	assetId: z.string().describe("The asset to remove, from getCurrentDocument's assets."),
 });
 
+const applyCreatorRecipeArgs = z.object({
+	recipeId: z
+		.enum([
+			"xiaohongshu-9-16",
+			"xiaohongshu-3-4",
+			"douyin-9-16-3d",
+			"bilibili-16-9",
+			"product-launch-3d",
+		])
+		.describe(
+			"Creator recipe preset to apply: xiaohongshu-9-16, xiaohongshu-3-4, douyin-9-16-3d, bilibili-16-9, or product-launch-3d.",
+		),
+	bannerTitle: z
+		.string()
+		.optional()
+		.describe("Optional top hook banner text for vertical recipes."),
+});
+
 export const PROJECT_TOOLS = [
 	{
 		name: SET_PROJECT_INFO_TOOL,
@@ -76,6 +103,13 @@ export const PROJECT_TOOLS = [
 			"Remove a file from the project's media. Refused while the timeline still uses it: remove its clips (removeClip) and its audio tracks (removeModifier) first. The file on disk is left alone.",
 		inputSchema: removeMediaArgs,
 		destructive: true,
+	},
+	{
+		name: APPLY_CREATOR_RECIPE_TOOL,
+		description:
+			"Apply a high-craft creator recipe in one step (aspect ratio, padding/frame polish, silence trims, cursor auto-zooms, and optional hook banner), returning an auditable summary of applied edits.",
+		inputSchema: applyCreatorRecipeArgs,
+		destructive: false,
 	},
 ] as const;
 
@@ -106,6 +140,46 @@ export function setProjectInfo(document: AxcutDocument, rawArgs: unknown): Agent
 		ok: true,
 		resultJson: JSON.stringify({ ok: true, title }),
 		document: { ...document, project: { ...document.project, title } },
+	};
+}
+
+export function applyCreatorRecipeTool(
+	document: AxcutDocument,
+	rawArgs: unknown,
+	autoZoomSuggestions: AutoZoomSuggestion[] = [],
+): AgentToolExecution {
+	const parsed = applyCreatorRecipeArgs.safeParse(rawArgs);
+	if (!parsed.success) return failure(parsed.error.message);
+	if (document.timeline.clips.length === 0) {
+		return failure("The timeline has no clips yet. Record or import a video first.");
+	}
+	const recipeResult = applyCreatorRecipe(document, parsed.data.recipeId, {
+		autoZoomSuggestions,
+		bannerTitle: parsed.data.bannerTitle,
+	});
+	const plan = buildEditPlan({
+		source: "recipe",
+		label: parsed.data.recipeId,
+		beforeDocument: document,
+		proposedDocument: recipeResult.document,
+	});
+	return {
+		ok: true,
+		resultJson: JSON.stringify({
+			ok: true,
+			recipeId: parsed.data.recipeId,
+			aspectRatio: recipeResult.aspectRatio,
+			addedSilenceTrims: recipeResult.addedSilenceTrims,
+			addedAutoZooms: recipeResult.addedAutoZooms,
+			addedTitleAnnotation: recipeResult.addedTitleAnnotation,
+			plannedEdits: plan.items.map((item) => formatEditPlanItem(item, false)),
+			audits: plan.audits.map((finding) => ({
+				severity: finding.severity,
+				code: finding.code,
+				message: formatEditPlanAudit(finding, false),
+			})),
+		}),
+		document: recipeResult.document,
 	};
 }
 

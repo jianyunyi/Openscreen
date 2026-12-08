@@ -6,6 +6,7 @@ import { AlertCircle, Check, Copy, Eye, EyeOff, Loader2, RefreshCw } from "lucid
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useScopedT } from "@/contexts/I18nContext";
+import { pick, useIsZh } from "@/lib/commercial/brandCopy";
 import { nativeBridgeClient } from "@/native/client";
 import type { AiEditionMcpStatus } from "@/native/contracts";
 import styles from "./NewEditorShell.module.css";
@@ -19,6 +20,23 @@ export function claudeCodeCommand(url: string, token: string): string {
 
 export function codexCommand(url: string): string {
 	return `codex mcp add openscreen --url ${url} --bearer-token-env-var ${CODEX_TOKEN_ENV}`;
+}
+
+export function cursorMcpConfig(url: string, token: string): string {
+	return JSON.stringify(
+		{
+			mcpServers: {
+				zhique: {
+					url,
+					headers: {
+						Authorization: `Bearer ${token}`,
+					},
+				},
+			},
+		},
+		null,
+		2,
+	);
 }
 
 // Commands and the token wrap onto as many lines as they need. `nowrap` here made
@@ -50,6 +68,7 @@ const rowStyle: React.CSSProperties = {
 
 export function McpServerSettings({ open }: { open: boolean }) {
 	const te = useScopedT("editor");
+	const isZh = useIsZh();
 	const [status, setStatus] = useState<AiEditionMcpStatus | null>(null);
 	const [portDraft, setPortDraft] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -230,6 +249,59 @@ export function McpServerSettings({ open }: { open: boolean }) {
 								</IconButton>
 							</div>
 							<p className={styles.hint}>{te("mcpServer.codexHint", { env: CODEX_TOKEN_ENV })}</p>
+						</div>
+
+						<div className={styles.field}>
+							<label>
+								{pick(isZh, "Cursor / Antigravity MCP JSON", "Cursor / Antigravity MCP JSON")}
+							</label>
+							<div style={rowStyle}>
+								<code style={codeStyle}>{cursorMcpConfig(status.url, shownToken)}</code>
+								<IconButton
+									label={te("mcpServer.copy")}
+									onClick={() => copy(cursorMcpConfig(status.url, token))}
+								>
+									<Copy size={14} />
+								</IconButton>
+							</div>
+						</div>
+
+						<div className={styles.field}>
+							<label>{pick(isZh, "已暴露纸雀 MCP 工具", "Exposed ZhiQue MCP Tools")}</label>
+							<div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+								{(isZh
+									? [
+											"时间轴与裁气口 (addTrim / removeWords)",
+											"光标运镜与构图 (addAutoZooms / setLayoutPreset)",
+											"一键成片模板 (applyCreatorRecipe)",
+											"计划Diff与审计 (auditProjectPlan)",
+											"检查点与撤销 (createCheckpoint / restoreCheckpoint)",
+											"录制与导出 (startRecording / exportVideo)",
+										]
+									: [
+											"Timeline & trims (addTrim / removeWords)",
+											"Zoom & layout (addAutoZooms / setLayoutPreset)",
+											"Creator recipes (applyCreatorRecipe)",
+											"Plan diff & audit (auditProjectPlan)",
+											"Checkpoints (createCheckpoint / restoreCheckpoint)",
+											"Record & export (startRecording / exportVideo)",
+										]
+								).map((label) => (
+									<span
+										key={label}
+										style={{
+											font: "500 11px/1.3 var(--font-body)",
+											padding: "3px 8px",
+											borderRadius: 999,
+											background: "var(--bg-2, rgba(127,127,127,0.12))",
+											color: "var(--fg-2)",
+											border: "1px solid var(--line, rgba(127,127,127,0.2))",
+										}}
+									>
+										{label}
+									</span>
+								))}
+							</div>
 						</div>
 					</>
 				) : null}

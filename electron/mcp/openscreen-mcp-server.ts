@@ -49,12 +49,19 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+import type { CursorTelemetryPoint } from "../../src/components/video-editor/types";
 import {
 	applyTranscriptionResult,
 	withTranscript,
 } from "../../src/lib/ai-edition/document/transcript";
+import {
+	buildEditPlan,
+	formatEditPlanAudit,
+	formatEditPlanItem,
+} from "../../src/lib/ai-edition/editPlan";
 import { type AxcutDocument, documentSchema } from "../../src/lib/ai-edition/schema";
 import type { ShaderEffectChecker } from "../../src/lib/ai-edition/shaderEffects";
+import { collectAutoZoomSuggestionsForDocument } from "../../src/lib/ai-edition/timeline/apply-auto-zooms";
 import {
 	segmentsFromStt,
 	transcriptFromSegments,
@@ -87,6 +94,8 @@ import type { SttTranscribeRequest, SttTranscribeResponse } from "../stt/transcr
 import { EFFECTS_CONTRACT, EFFECTS_CONTRACT_URI, EFFECTS_NOTE } from "./effects-contract";
 import type { MediaTools } from "./media-tools";
 import {
+	APPLY_CREATOR_RECIPE_TOOL,
+	applyCreatorRecipeTool,
 	IMPORT_MEDIA_TOOL,
 	type ImportMediaDeps,
 	PROJECT_EDIT_TOOLS,
@@ -100,6 +109,7 @@ import {
 
 export const MCP_SERVER_NAME = "openscreen";
 export const MCP_ENDPOINT_PATH = "/mcp";
+export const AUDIT_PROJECT_PLAN_TOOL = "auditProjectPlan";
 
 export interface McpDocumentSnapshot {
 	document: unknown;
@@ -418,6 +428,55 @@ export function createToolRunner(deps: McpToolDeps): McpToolRunner {
 		{ document: AxcutDocument; sidecars: Map<string, string | null> }
 	>();
 
+	function auditProjectPlan(document: AxcutDocument, args: unknown): AgentToolExecution {
+		const id = (args as { checkpointId?: unknown } | null)?.checkpointId;
+		let beforeDocument: AxcutDocument | undefined;
+		if (typeof id === "string" && id.trim()) {
+			const checkpoint = checkpoints.get(id.trim());
+			if (!checkpoint) {
+				return {
+					ok: false,
+					resultJson: JSON.stringify({
+						error: `Unknown checkpointId. ${CHECKPOINT_LIFETIMES[deps.transport]}`,
+					}),
+				};
+			}
+			if (checkpoint.document.project.id !== document.project.id) {
+				return {
+					ok: false,
+					resultJson: JSON.stringify({
+						error: `This checkpoint belongs to another project ("${checkpoint.document.project.id}").`,
+					}),
+				};
+			}
+			beforeDocument = checkpoint.document;
+		}
+		const plan = buildEditPlan({
+			source: "chat",
+			label: "MCP audit",
+			beforeDocument,
+			proposedDocument: document,
+		});
+		return {
+			ok: true,
+			resultJson: JSON.stringify({
+				ok: true,
+				comparedAgainstCheckpoint: typeof id === "string" && id.trim() ? id.trim() : null,
+				hasChanges: plan.hasChanges,
+				items: plan.items.map((item) => ({
+					...item,
+					summary: formatEditPlanItem(item, false),
+				})),
+				audits: plan.audits.map((finding) => ({
+					severity: finding.severity,
+					code: finding.code,
+					...(finding.detail ? { detail: finding.detail } : {}),
+					message: formatEditPlanAudit(finding, false),
+				})),
+			}),
+		};
+	}
+
 	function createCheckpoint(document: AxcutDocument): AgentToolExecution {
 		const checkpointId = `cp_${randomUUID()}`;
 		checkpoints.set(checkpointId, { document, sidecars: new Map() });
@@ -574,6 +633,7 @@ export function createToolRunner(deps: McpToolDeps): McpToolRunner {
 	): Promise<AgentToolExecution & { sidecars?: SidecarWrite[] }> {
 		if (name === "createCheckpoint") return createCheckpoint(document);
 		if (name === "restoreCheckpoint") return restoreCheckpoint(document, args, editsAllowed);
+		if (name === AUDIT_PROJECT_PLAN_TOOL) return auditProjectPlan(document, args);
 		// This server's own switch, so the refusal names it rather than the in-app agent's.
 		if ((edit || isMutatingTool(name) || PROJECT_EDIT_TOOLS.has(name)) && !editsAllowed) {
 			return consentRequired(name, args, MCP_EDITS_SETTING);
@@ -581,6 +641,27 @@ export function createToolRunner(deps: McpToolDeps): McpToolRunner {
 		if (edit) return edit(document);
 		if (name === SET_PROJECT_INFO_TOOL) return setProjectInfo(document, args);
 		if (name === REMOVE_MEDIA_TOOL) return removeMedia(document, args);
+		if (name === APPLY_CREATOR_RECIPE_TOOL) {
+			const cursorReader = deps.cursor;
+			const autoZoomSuggestions = cursorReader
+				? await collectAutoZoomSuggestionsForDocument(document, async (videoPath) => {
+						const asset = document.assets.find((a) => a.originalPath === videoPath);
+						if (!asset) return [];
+						const read = await cursorReader.read({
+							assetId: asset.id,
+							originalPath: asset.originalPath,
+						});
+						return read.status === "ok"
+							? read.samples.map((sample) => ({
+									...sample,
+									interactionType: (sample.interactionType ??
+										undefined) as CursorTelemetryPoint["interactionType"],
+								}))
+							: [];
+					})
+				: [];
+			return applyCreatorRecipeTool(document, args, autoZoomSuggestions);
+		}
 		const availableByAssetId = await probeCursorTelemetry(document, deps.cursor);
 		return runDocumentTool(document, name, args, editsAllowed, {
 			cursor: deps.cursor,
@@ -938,6 +1019,22 @@ export function createOpenScreenMcpServer(
 			(args: unknown) => runTool(tool.name, args),
 		);
 	}
+	server.registerTool(
+		AUDIT_PROJECT_PLAN_TOOL,
+		{
+			description:
+				"Audit the project's timeline and edits (schema integrity, over-trimming, zoom density), optionally diffing against a checkpointId returned by createCheckpoint.",
+			inputSchema: z.object({
+				checkpointId: z
+					.string()
+					.optional()
+					.describe("Optional checkpointId from createCheckpoint to diff edits against."),
+				projectId: projectIdArg,
+			}),
+			annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+		},
+		(args: unknown) => runTool(AUDIT_PROJECT_PLAN_TOOL, args),
+	);
 	media?.register(server);
 	// The effect contract: too long for addEffect's description, and versioned with the contract.
 	server.registerResource(

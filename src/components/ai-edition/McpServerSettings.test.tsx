@@ -30,7 +30,12 @@ const bridge = vi.hoisted(() => ({
 
 vi.mock("@/native/client", () => ({ nativeBridgeClient: { aiEdition: bridge } }));
 
-import { claudeCodeCommand, codexCommand, McpServerSettings } from "./McpServerSettings";
+import {
+	claudeCodeCommand,
+	codexCommand,
+	cursorMcpConfig,
+	McpServerSettings,
+} from "./McpServerSettings";
 
 const copyToClipboard = vi.fn(() => Promise.resolve());
 
@@ -86,9 +91,11 @@ describe("McpServerSettings", () => {
 		renderSection();
 		await screen.findByText(codexCommand(URL));
 		const copyButtons = screen.getAllByRole("button", { name: "Copy" });
-		// Token, Claude Code, Codex — in that order.
+		// Token, Claude Code, Codex, Cursor JSON — in that order.
 		fireEvent.click(copyButtons[1]);
 		expect(copyToClipboard).toHaveBeenCalledWith(claudeCodeCommand(URL, TOKEN));
+		fireEvent.click(copyButtons[3]);
+		expect(copyToClipboard).toHaveBeenCalledWith(cursorMcpConfig(URL, TOKEN));
 	});
 
 	it("stays out of the way when the status cannot be read", async () => {
