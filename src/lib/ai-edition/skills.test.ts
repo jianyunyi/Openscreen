@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { BUILTIN_AI_SKILLS, useAiSkillsStore } from "./skills";
+import {
+	type AiEditingSkill,
+	activeMentionQuery,
+	BUILTIN_AI_SKILLS,
+	filterSkillsForMention,
+	resolveSkillMentions,
+	useAiSkillsStore,
+} from "./skills";
 
 describe("AI editing skills store", () => {
 	beforeEach(() => {
@@ -52,5 +59,79 @@ describe("AI editing skills store", () => {
 				.getAllSkills()
 				.some((s) => s.id === created.id),
 		).toBe(false);
+	});
+});
+
+const CUSTOM_LONG: AiEditingSkill = {
+	id: "custom-1",
+	name: "口播",
+	category: "video",
+	summary: "短名技能",
+	instruction: "裁剪所有口播片段",
+	builtin: false,
+};
+
+describe("activeMentionQuery", () => {
+	it("finds the mention at the caret after a space or at the start", () => {
+		expect(activeMentionQuery("请 @口播", 5)).toEqual({ start: 2, query: "口播" });
+		expect(activeMentionQuery("@口", 2)).toEqual({ start: 0, query: "口" });
+	});
+
+	it("rejects an email-like @ and a query that already has a space", () => {
+		expect(activeMentionQuery("a@b", 3)).toBeNull();
+		expect(activeMentionQuery("@口播 后面", 6)).toBeNull();
+	});
+
+	it("returns an empty query for a bare @", () => {
+		expect(activeMentionQuery("文字 @", 4)).toEqual({ start: 3, query: "" });
+	});
+});
+
+describe("filterSkillsForMention", () => {
+	it("matches names and summaries, and lists everything for an empty query", () => {
+		expect(filterSkillsForMention("", BUILTIN_AI_SKILLS).length).toBe(BUILTIN_AI_SKILLS.length);
+		expect(filterSkillsForMention("运镜", BUILTIN_AI_SKILLS).map((s) => s.name)).toContain(
+			"光标聚焦运镜",
+		);
+		expect(filterSkillsForMention("气口", BUILTIN_AI_SKILLS).map((s) => s.name)).toContain(
+			"口播去气口",
+		);
+		expect(filterSkillsForMention("不存在的技能", BUILTIN_AI_SKILLS)).toEqual([]);
+	});
+});
+
+describe("resolveSkillMentions", () => {
+	it("turns @名字 into the skill and leaves the prose without the @", () => {
+		const result = resolveSkillMentions("@口播去气口 帮我把停顿剪掉", BUILTIN_AI_SKILLS);
+		expect(result.skills.map((s) => s.name)).toEqual(["口播去气口"]);
+		expect(result.text).toBe("口播去气口 帮我把停顿剪掉");
+	});
+
+	it("prefers the longest name so a short custom skill cannot eat it", () => {
+		const result = resolveSkillMentions("@口播去气口", [CUSTOM_LONG, ...BUILTIN_AI_SKILLS]);
+		expect(result.skills.map((s) => s.name)).toEqual(["口播去气口"]);
+		expect(result.text).toBe("口播去气口");
+	});
+
+	it("leaves a message without mentions untouched", () => {
+		const result = resolveSkillMentions("普通一句话", BUILTIN_AI_SKILLS);
+		expect(result.skills).toEqual([]);
+		expect(result.text).toBe("普通一句话");
+	});
+});
+
+describe("buildPromptWithMentions", () => {
+	it("adds the mentioned skill's instruction and keeps the user's words", () => {
+		const prompt = useAiSkillsStore
+			.getState()
+			.buildPromptWithMentions("用 @口播去气口 处理这条视频");
+		expect(prompt).toContain("[用户指令]");
+		expect(prompt).toContain("执行规范");
+		expect(prompt).toContain("用 口播去气口 处理这条视频");
+		expect(prompt).not.toContain("@口播去气口");
+	});
+
+	it("returns the plain message when nothing is mentioned", () => {
+		expect(useAiSkillsStore.getState().buildPromptWithMentions(" 你好 ")).toBe("你好");
 	});
 });

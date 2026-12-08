@@ -139,6 +139,56 @@ interface AiSkillsState {
 	getAllSkills: () => AiEditingSkill[];
 	getActiveSkills: () => AiEditingSkill[];
 	buildPromptWithSkills: (userPrompt: string) => string;
+	buildPromptWithMentions: (userPrompt: string) => string;
+}
+
+/** The `@…` token being typed at the caret, if the caret sits inside one. */
+export function activeMentionQuery(
+	value: string,
+	caret: number,
+): { start: number; query: string } | null {
+	const before = value.slice(0, Math.max(0, Math.min(caret, value.length)));
+	const at = before.lastIndexOf("@");
+	if (at < 0) return null;
+	const previous = at === 0 ? "" : before[at - 1];
+	// `a@b` is an address, not a mention: the @ must start the text or follow a space.
+	if (previous && !/\s/.test(previous)) return null;
+	const query = before.slice(at + 1);
+	if (/\s/.test(query)) return null;
+	return { start: at, query };
+}
+
+/** Skills whose name or summary matches the mention query, in menu order. */
+export function filterSkillsForMention(
+	query: string,
+	all: readonly AiEditingSkill[],
+	limit = 8,
+): AiEditingSkill[] {
+	const needle = query.trim().toLowerCase();
+	if (!needle) return all.slice(0, limit);
+	return all
+		.filter(
+			(skill) =>
+				skill.name.toLowerCase().includes(needle) || skill.summary.toLowerCase().includes(needle),
+		)
+		.slice(0, limit);
+}
+
+/** Resolve `@名字` mentions in a message to skills, and drop the @ from the prose. */
+export function resolveSkillMentions(
+	text: string,
+	all: readonly AiEditingSkill[],
+): { skills: AiEditingSkill[]; text: string } {
+	const skills: AiEditingSkill[] = [];
+	let clean = text;
+	// Longest name first, so `@口播` cannot eat the start of `@口播去气口`.
+	for (const skill of [...all].sort((a, b) => b.name.length - a.name.length)) {
+		const token = `@${skill.name}`;
+		if (!clean.includes(token)) continue;
+		skills.push(skill);
+		clean = clean.split(token).join(skill.name);
+	}
+	return { skills, text: clean.trim() };
 }
 
 export const useAiSkillsStore = create<AiSkillsState>((set, get) => ({
@@ -198,5 +248,16 @@ export const useAiSkillsStore = create<AiSkillsState>((set, get) => ({
 		const taskLine =
 			cleanPrompt || `请严格按照以上已启用的 ${active.length} 个 Skill 对当前项目执行剪辑编辑。`;
 		return `[系统激活的编辑 Skill，请读取并调用对应的视频/音频/特效工具落实修改]\n${skillSection}\n\n[用户指令]\n${taskLine}`;
+	},
+	buildPromptWithMentions: (userPrompt) => {
+		const { skills, text } = resolveSkillMentions(userPrompt, get().getAllSkills());
+		if (skills.length === 0) return text;
+		const skillSection = skills
+			.map(
+				(s, idx) =>
+					`${idx + 1}. 【${s.name}（${AI_SKILL_CATEGORY_LABELS[s.category]}）】\n执行规范：${s.instruction}`,
+			)
+			.join("\n");
+		return `[用户在本条消息中 @ 调用了以下编辑 Skill，请读取并调用对应工具落实修改]\n${skillSection}\n\n[用户指令]\n${text}`;
 	},
 }));

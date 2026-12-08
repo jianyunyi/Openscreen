@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, Crown, Loader2, Square, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -7,7 +7,14 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useEditorDialogActions, useEditorDialogSection } from "@/contexts/EditorDialogsContext";
 import { useScopedT } from "@/contexts/I18nContext";
 import { applyCreatorRecipe, type CreatorRecipeId } from "@/lib/ai-edition/recipes/creatorRecipes";
-import { useAiSkillsStore } from "@/lib/ai-edition/skills";
+import {
+	AI_SKILL_CATEGORY_LABELS,
+	type AiEditingSkill,
+	activeMentionQuery,
+	BUILTIN_AI_SKILLS,
+	filterSkillsForMention,
+	useAiSkillsStore,
+} from "@/lib/ai-edition/skills";
 import {
 	applyAgentDocumentIfCurrent,
 	runAgentTurn,
@@ -747,6 +754,21 @@ export function ChatStripPanel() {
 	const projectId = useProjectStore((s) => s.projectId);
 	const [messages, setMessages] = useState<ChatDisplayMessage[]>([]);
 	const [input, setInput] = useState("");
+	// `@技能` mention menu, anchored to the caret while the composer has focus.
+	const customSkills = useAiSkillsStore((s) => s.customSkills);
+	const allSkills = useMemo(() => [...BUILTIN_AI_SKILLS, ...customSkills], [customSkills]);
+	const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
+	const [mentionIndex, setMentionIndex] = useState(0);
+	// Fixed viewport anchor for the menu: it must escape the composer's scroll box.
+	const [mentionRect, setMentionRect] = useState<{
+		left: number;
+		top: number;
+		width: number;
+	} | null>(null);
+	const mentionMatches = useMemo(
+		() => (mention ? filterSkillsForMention(mention.query, allSkills) : []),
+		[mention, allSkills],
+	);
 	const [busy, setBusy] = useState(false);
 	const [stopping, setStopping] = useState(false);
 	const [liveText, setLiveText] = useState("");
@@ -856,6 +878,23 @@ export function ChatStripPanel() {
 	const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
 	const modelButtonRef = useRef<HTMLButtonElement | null>(null);
 	const composerRef = useRef<HTMLTextAreaElement | null>(null);
+	/** Replace the `@query` at the caret with `@skillName ` and keep the caret after it. */
+	const applyMention = (skill: AiEditingSkill) => {
+		if (!mention) return;
+		const textarea = composerRef.current;
+		const caret = textarea?.selectionStart ?? input.length;
+		const inserted = `@${skill.name} `;
+		const next = `${input.slice(0, mention.start)}${inserted}${input.slice(caret)}`;
+		const nextCaret = mention.start + inserted.length;
+		setInput(next);
+		setMention(null);
+		setMentionIndex(0);
+		requestAnimationFrame(() => {
+			const node = composerRef.current;
+			node?.focus();
+			node?.setSelectionRange(nextCaret, nextCaret);
+		});
+	};
 	const [modelPopoverRect, setModelPopoverRect] = useState<{
 		left: number;
 		bottom: number;
@@ -1101,6 +1140,7 @@ export function ChatStripPanel() {
 		transcriptVersionRef.current += 1;
 		setLiveUsage(undefined);
 		setInput("");
+		setMention(null);
 		setBusy(true);
 		setStopping(false);
 		setLiveText("");
@@ -1148,7 +1188,7 @@ export function ChatStripPanel() {
 			// Capture the document and its revision together before awaiting the turn.
 			// Stop returns the completed tools' aggregate too: commit it once so the
 			// entire turn has one save and one undo step, regardless of tool count.
-			const effectivePrompt = useAiSkillsStore.getState().buildPromptWithSkills(text);
+			const effectivePrompt = useAiSkillsStore.getState().buildPromptWithMentions(text);
 			const { result, applyDocument } = await runAgentTurn((documentSnapshot) =>
 				nativeBridgeClient.aiEdition.chatRun(
 					projectId,
@@ -2144,7 +2184,7 @@ export function ChatStripPanel() {
 			>
 				<CreatorRecipesBar disabled={busy} />
 
-				<div className={styles.chatInput}>
+				<div className={styles.chatInput} style={{ position: "relative" }}>
 					<textarea
 						ref={composerRef}
 						placeholder={
@@ -2152,8 +2192,51 @@ export function ChatStripPanel() {
 						}
 						value={input}
 						disabled={!canChat}
-						onChange={(e) => setInput(e.target.value)}
+						onChange={(e) => {
+							const value = e.target.value;
+							setInput(value);
+							const nextMention = activeMentionQuery(
+								value,
+								e.target.selectionStart ?? value.length,
+							);
+							setMention(nextMention);
+							setMentionIndex(0);
+							if (nextMention) {
+								const rect = e.currentTarget.getBoundingClientRect();
+								setMentionRect({ left: rect.left, top: rect.top, width: rect.width });
+							}
+						}}
+						onBlur={(e) => {
+							const next = e.relatedTarget as HTMLElement | null;
+							if (next?.closest("[data-skill-mention]")) return;
+							setMention(null);
+						}}
 						onKeyDown={(e) => {
+							if (mention && mentionMatches.length > 0) {
+								if (e.key === "ArrowDown") {
+									e.preventDefault();
+									setMentionIndex((index) => (index + 1) % mentionMatches.length);
+									return;
+								}
+								if (e.key === "ArrowUp") {
+									e.preventDefault();
+									setMentionIndex(
+										(index) => (index - 1 + mentionMatches.length) % mentionMatches.length,
+									);
+									return;
+								}
+								if (e.key === "Enter" || e.key === "Tab") {
+									if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+									e.preventDefault();
+									applyMention(mentionMatches[mentionIndex] ?? mentionMatches[0]);
+									return;
+								}
+								if (e.key === "Escape") {
+									e.preventDefault();
+									setMention(null);
+									return;
+								}
+							}
 							if (e.key === "Enter" && !e.shiftKey) {
 								if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
 								e.preventDefault();
@@ -2323,6 +2406,83 @@ export function ChatStripPanel() {
 					</div>
 				</div>
 			</div>
+			{mention && mentionMatches.length > 0 && mentionRect
+				? createPortal(
+						<div
+							data-skill-mention="true"
+							role="listbox"
+							aria-label={pick(isZh, "技能", "Skills")}
+							style={{
+								position: "fixed",
+								left: mentionRect.left,
+								width: mentionRect.width,
+								top: mentionRect.top - 6,
+								transform: "translateY(-100%)",
+								zIndex: 1000,
+								padding: 4,
+								borderRadius: 10,
+								border: "1px solid var(--border)",
+								background: "var(--surface)",
+								boxShadow: "var(--elev-pop)",
+								maxHeight: 220,
+								overflowY: "auto",
+							}}
+						>
+							{mentionMatches.map((skill, index) => (
+								<button
+									key={skill.id}
+									type="button"
+									role="option"
+									aria-selected={index === mentionIndex}
+									onMouseDown={(e) => e.preventDefault()}
+									onClick={() => applyMention(skill)}
+									onMouseEnter={() => setMentionIndex(index)}
+									style={{
+										display: "flex",
+										alignItems: "center",
+										gap: 8,
+										width: "100%",
+										padding: "6px 8px",
+										border: 0,
+										borderRadius: 6,
+										background: index === mentionIndex ? "var(--surface-2)" : "transparent",
+										color: "var(--fg)",
+										textAlign: "left",
+										cursor: "pointer",
+										fontSize: 12,
+									}}
+								>
+									<span
+										style={{
+											flexShrink: 0,
+											padding: "1px 6px",
+											borderRadius: 999,
+											fontSize: 10,
+											fontWeight: 600,
+											color: "var(--accent)",
+											background: "color-mix(in oklab, var(--accent) 12%, transparent)",
+										}}
+									>
+										{AI_SKILL_CATEGORY_LABELS[skill.category]}
+									</span>
+									<span style={{ flexShrink: 0, fontWeight: 600 }}>{skill.name}</span>
+									<span
+										style={{
+											minWidth: 0,
+											overflow: "hidden",
+											textOverflow: "ellipsis",
+											whiteSpace: "nowrap",
+											color: "var(--muted)",
+										}}
+									>
+										{skill.summary}
+									</span>
+								</button>
+							))}
+						</div>,
+						document.body,
+					)
+				: null}
 			<ChatHistoryModal
 				open={chatsOpen}
 				onClose={() => setChatsOpen(false)}

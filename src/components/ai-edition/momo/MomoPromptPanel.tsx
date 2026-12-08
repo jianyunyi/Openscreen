@@ -2,7 +2,6 @@ import { Check, Mic, Plus, Send } from "lucide-react";
 import { motion } from "motion/react";
 import React, { useState } from "react";
 import { PLATFORM_PRESETS, type PlatformId } from "@/lib/export/platformPresets";
-import { AiSkillsBar } from "../AiSkillsBar";
 import { AI_SAMPLE_PROMPTS } from "./studioData";
 import type { AspectFormat, GenerationMode, QualityTier } from "./types";
 
@@ -113,8 +112,8 @@ export const MomoPromptPanel: React.FC<MomoPromptPanelProps> = React.memo(
 					})}
 				</div>
 
-				{/* Skill 栏：视频 / 音频 / 特效能力选择与自定义 */}
-				<AiSkillsBar compact onRunSelected={(prompt) => onSubmitPrompt(prompt)} />
+				{/* Skills live in AI settings and are called with @ in the composer
+				    (see AiSkillsSettings); the panel keeps its height for the prompt. */}
 
 				{/* Dot-Matrix Script Prompt Card */}
 				<div className="flex-1 min-h-[112px] rounded-[20px] bg-[#1C1D20] p-2.5 flex flex-col justify-between gap-2">

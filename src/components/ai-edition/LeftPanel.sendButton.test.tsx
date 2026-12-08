@@ -122,4 +122,21 @@ describe("composer send button", () => {
 		fireEvent.click(screen.getByRole("button", { name: "chat.send" }));
 		expect(screen.getByRole("textbox")).toHaveFocus();
 	});
+
+	it("opens the skill menu on @ and sends the chosen skill's instruction", async () => {
+		panel();
+		await screen.findByText("s");
+		const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+		fireEvent.change(input, { target: { value: "@口播" } });
+		const option = await screen.findByRole("option", { name: /口播去气口/ });
+		fireEvent.click(option);
+		await waitFor(() => expect(input.value).toContain("@口播去气口 "));
+
+		fireEvent.change(input, { target: { value: `${input.value}剪掉停顿` } });
+		fireEvent.click(screen.getByRole("button", { name: "chat.send" }));
+		await waitFor(() => expect(api.run).toHaveBeenCalled());
+		const prompt = String(api.run.mock.calls.at(-1)?.[2]);
+		expect(prompt).toContain("口播去气口");
+		expect(prompt).toContain("执行规范");
+	});
 });

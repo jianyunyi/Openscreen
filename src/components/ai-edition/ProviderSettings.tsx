@@ -44,6 +44,7 @@ import {
 	PROVIDER_DEFINITIONS,
 	type ProviderDefinition,
 } from "../../../electron/ai-edition/provider-registry";
+import { AiSkillsSettings } from "./AiSkillsSettings";
 import { McpServerSettings } from "./McpServerSettings";
 import { ModalShell } from "./Modals";
 import styles from "./NewEditorShell.module.css";
@@ -374,6 +375,7 @@ function ProviderSettings({ open, onClose }: ProviderSettingsProps) {
 							onPick={(def) => openForm(def)}
 						/>
 						<McpServerSettings open={open} />
+						<AiSkillsSettings />
 					</>
 				) : active ? (
 					<ProviderForm
