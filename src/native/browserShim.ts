@@ -119,7 +119,7 @@ function pickVideoFileViaInput(): Promise<PickVideoResult> {
 		const input = document.createElement("input");
 		input.type = "file";
 		input.accept =
-			"video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo,video/x-ms-wmv,video/*";
+			".mp4,.mov,.webm,.mkv,.avi,.m4v,.wmv,.flv,.ts,video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo,video/x-ms-wmv,video/*";
 		input.style.position = "fixed";
 		input.style.top = "-9999px";
 		let settled = false;

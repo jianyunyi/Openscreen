@@ -2171,7 +2171,13 @@ export function NewEditorShell() {
 			return;
 		}
 		const result = await picker();
-		if (!result || result.canceled || !result.success || !result.path) return;
+		if (!result || result.canceled) return;
+		if (!result.success || !result.path) {
+			toast.error("导入视频失败", {
+				description: result.message || "无法读取所选视频文件",
+			});
+			return;
+		}
 		try {
 			let pid = useProjectStore.getState().projectId;
 			if (!pid) {
@@ -3163,7 +3169,7 @@ export function NewEditorShell() {
 				<input
 					ref={webVideoInputRef}
 					type="file"
-					accept="video/*"
+					accept=".mp4,.mov,.webm,.mkv,.avi,.m4v,.wmv,.flv,.ts,video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo,video/x-ms-wmv,video/*"
 					className="hidden"
 					aria-hidden="true"
 					onChange={(e) => void handleBrowserVideoSelected(e)}

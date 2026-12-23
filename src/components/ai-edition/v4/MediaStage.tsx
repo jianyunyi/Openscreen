@@ -31,6 +31,8 @@ import {
 import styles from "./EditorShellV4.module.css";
 
 const ASSET_MIME = "application/x-axcut-asset";
+const VIDEO_INPUT_ACCEPT =
+	".mp4,.mov,.webm,.mkv,.avi,.m4v,.wmv,.flv,.ts,video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo,video/x-ms-wmv,video/*";
 const THUMB_GRADIENTS = [
 	"linear-gradient(135deg, #fb7185, #f97316)",
 	"linear-gradient(135deg, #10b981, #0d986a)",
@@ -68,8 +70,10 @@ export function MediaStage({
 	const { locale } = useI18n();
 	const projectId = useProjectStore((s) => s.projectId);
 	const document = useProjectStore((s) => s.document);
+	const createProject = useProjectStore((s) => s.createProject);
 	const addAsset = useProjectStore((s) => s.addAsset);
 	const saveDocument = useProjectStore((s) => s.saveDocument);
+	const webFileInputRef = useRef<HTMLInputElement | null>(null);
 	const vocabularySave = useRef<Promise<boolean>>(undefined);
 	// Transcripts are produced in the background as soon as a media lands here
 	// (see transcriptionStore) — this stage only reports where each one is at,
@@ -113,17 +117,15 @@ export function MediaStage({
 		? transcriptionFailureHintKey(selectedTranscription.failure)
 		: null;
 
-	const handleImport = async () => {
-		if (!projectId) {
-			toast.error(t("mediaStage.openProjectFirst"));
-			return;
-		}
-		const picker = await window.electronAPI?.openVideoFilePicker();
-		if (!picker?.success || !picker.path) return;
+	const importAssetPath = async (assetPath: string, label: string) => {
 		setBusy(true);
 		try {
-			const label = picker.name || basename(picker.path);
-			await addAsset(picker.path, label);
+			let pid = useProjectStore.getState().projectId ?? projectId;
+			if (!pid) {
+				const doc = await createProject(`Project ${new Date().toLocaleString()}`);
+				pid = doc.project.id;
+			}
+			await addAsset(assetPath, label);
 			toast.success(t("mediaStage.added", { label }));
 		} catch (err) {
 			toast.error(t("mediaStage.couldNotAddAsset"), {
@@ -132,6 +134,38 @@ export function MediaStage({
 		} finally {
 			setBusy(false);
 		}
+	};
+
+	const handleImport = async () => {
+		const pickerFn = window.electronAPI?.openVideoFilePicker;
+		if (!pickerFn) {
+			webFileInputRef.current?.click();
+			return;
+		}
+		try {
+			const picker = await pickerFn();
+			if (!picker || picker.canceled) return;
+			if (!picker.success || !picker.path) {
+				toast.error(t("mediaStage.couldNotAddAsset"), {
+					description: picker.message || "无法读取所选视频文件",
+				});
+				return;
+			}
+			const label = picker.name || basename(picker.path);
+			await importAssetPath(picker.path, label);
+		} catch (err) {
+			toast.error(t("mediaStage.couldNotAddAsset"), {
+				description: err instanceof Error ? err.message : String(err),
+			});
+		}
+	};
+
+	const handleWebFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+		const file = e.target.files?.[0];
+		e.target.value = "";
+		if (!file) return;
+		const objectUrl = URL.createObjectURL(file);
+		await importAssetPath(objectUrl, file.name);
 	};
 
 	const openDetail = (asset: AxcutAsset) => {
@@ -226,11 +260,19 @@ export function MediaStage({
 						) : (
 							<div className={styles.mediaHint}>{t("mediaStage.emptyHint")}</div>
 						)}
+						<input
+							ref={webFileInputRef}
+							type="file"
+							accept={VIDEO_INPUT_ACCEPT}
+							style={{ display: "none" }}
+							aria-hidden="true"
+							onChange={(e) => void handleWebFileSelected(e)}
+						/>
 						<button
 							type="button"
 							className={styles.importBtn}
-							onClick={handleImport}
-							disabled={!projectId || busy}
+							onClick={() => void handleImport()}
+							disabled={busy}
 						>
 							<Plus size={14} />
 							{t("mediaStage.importMedia")}

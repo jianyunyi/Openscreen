@@ -983,10 +983,14 @@
 	cursor: pointer;
 	transition: border-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease);
 }
-.importBtn:hover {
+.importBtn:hover:not(:disabled) {
 	border-color: var(--accent);
 	color: var(--accent);
 	background: var(--accent-wash);
+}
+.importBtn:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
 }
 .mediaDetail {
 	width: 400px;
