@@ -143,10 +143,12 @@ describe("ChatStripPanel Plan-Audit-Apply mode", () => {
 		const reply: AiEditionChatResult = {
 			success: true,
 			userMessageId: "u1",
-			userMessageCheckpointId: null,
+			userMessageCheckpointId: undefined,
 			assistantMessage: {
 				id: "a1",
+				role: "assistant",
 				content: "Added zoom highlight",
+				createdAt: "2026-12-08T12:00:00Z",
 				toolCalls: [{ name: "addAutoZooms", summary: "Added 1 auto zoom" }],
 			},
 			document: proposed,
@@ -188,7 +190,12 @@ describe("ChatStripPanel Plan-Audit-Apply mode", () => {
 		const proposed = makeDoc("Proposed", true);
 		api.run.mockResolvedValue({
 			success: true,
-			assistantMessage: { id: "a2", content: "Plan ready" },
+			assistantMessage: {
+				id: "a2",
+				role: "assistant",
+				content: "Plan ready",
+				createdAt: "2026-12-08T12:00:00Z",
+			},
 			document: proposed,
 		} satisfies AiEditionChatResult);
 
@@ -211,7 +218,12 @@ describe("ChatStripPanel Plan-Audit-Apply mode", () => {
 		const proposed = makeDoc("Proposed", true);
 		api.run.mockResolvedValue({
 			success: true,
-			assistantMessage: { id: "a3", content: "Plan ready" },
+			assistantMessage: {
+				id: "a3",
+				role: "assistant",
+				content: "Plan ready",
+				createdAt: "2026-12-08T12:00:00Z",
+			},
 			document: proposed,
 		} satisfies AiEditionChatResult);
 

@@ -2195,11 +2195,8 @@ export function NewEditorShell() {
 		}
 	}, [addAsset, createProject]);
 
-	const handleBrowserVideoSelected = useCallback(
-		async (e: React.ChangeEvent<HTMLInputElement>) => {
-			const file = e.target.files?.[0];
-			e.target.value = "";
-			if (!file) return;
+	const importBrowserVideoFile = useCallback(
+		async (file: File) => {
 			const probed = await probeBrowserMediaFile(file, "video");
 			pushDemoHistory();
 			const lastEnd = demoVideoClips.reduce((m, c) => Math.max(m, c.startSec + c.durationSec), 0);
@@ -2223,6 +2220,16 @@ export function NewEditorShell() {
 			toast.success(`已导入视频片段：${probed.title}（${probed.durationSec}s）`);
 		},
 		[demoVideoClips, pushDemoHistory, selectedStyleId],
+	);
+
+	const handleBrowserVideoSelected = useCallback(
+		async (e: React.ChangeEvent<HTMLInputElement>) => {
+			const file = e.target.files?.[0];
+			e.target.value = "";
+			if (!file) return;
+			await importBrowserVideoFile(file);
+		},
+		[importBrowserVideoFile],
 	);
 
 	const handleBrowserAudioSelected = useCallback(
@@ -2841,7 +2848,10 @@ export function NewEditorShell() {
 						</>
 					) : mode === "media" ? (
 						<div className="flex-1 min-w-0 h-full momo-surface rounded-[24px] overflow-hidden relative">
-							<MediaStage onAddToTimeline={handleDropAsset} />
+							<MediaStage
+								onAddToTimeline={handleDropAsset}
+								onImportWebVideo={importBrowserVideoFile}
+							/>
 						</div>
 					) : (
 						<div className="flex-1 min-w-0 h-full momo-surface rounded-[24px] overflow-hidden relative">
