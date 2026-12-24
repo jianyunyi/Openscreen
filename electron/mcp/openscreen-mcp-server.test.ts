@@ -1113,7 +1113,7 @@ describe("applyCreatorRecipe & auditProjectPlan MCP tools", () => {
 	it("applies a creator recipe through the live editor and audits diffs against checkpoint", async () => {
 		const mcp = await connect(new FakeEditor());
 		const cpRes = await mcp.callTool({ name: "createCheckpoint", arguments: {} });
-		const { checkpointId } = JSON.parse((cpRes.content[0] as { text: string }).text) as {
+		const { checkpointId } = JSON.parse(resultText(cpRes)) as {
 			checkpointId: string;
 		};
 
@@ -1122,7 +1122,7 @@ describe("applyCreatorRecipe & auditProjectPlan MCP tools", () => {
 			arguments: { recipeId: "xiaohongshu-9-16", bannerTitle: "效率神器推荐" },
 		});
 		expect(recipeRes.isError).toBeFalsy();
-		const recipePayload = JSON.parse((recipeRes.content[0] as { text: string }).text) as {
+		const recipePayload = JSON.parse(resultText(recipeRes)) as {
 			ok: boolean;
 			aspectRatio: string;
 			addedTitleAnnotation: boolean;
@@ -1136,7 +1136,7 @@ describe("applyCreatorRecipe & auditProjectPlan MCP tools", () => {
 			arguments: { checkpointId },
 		});
 		expect(auditRes.isError).toBeFalsy();
-		const auditPayload = JSON.parse((auditRes.content[0] as { text: string }).text) as {
+		const auditPayload = JSON.parse(resultText(auditRes)) as {
 			ok: boolean;
 			comparedAgainstCheckpoint: string;
 			hasChanges: boolean;
