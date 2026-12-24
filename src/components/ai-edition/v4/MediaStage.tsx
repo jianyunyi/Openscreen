@@ -63,8 +63,10 @@ export async function addSelectedAssetToTimeline(
 
 export function MediaStage({
 	onAddToTimeline,
+	onImportWebVideo,
 }: {
 	onAddToTimeline: (assetId: string) => Promise<void>;
+	onImportWebVideo?: (file: File) => Promise<void> | void;
 }) {
 	const t = useScopedT("editor");
 	const { locale } = useI18n();
@@ -125,7 +127,8 @@ export function MediaStage({
 				const doc = await createProject(`Project ${new Date().toLocaleString()}`);
 				pid = doc.project.id;
 			}
-			await addAsset(assetPath, label);
+			const added = await addAsset(assetPath, label);
+			if (!added) return;
 			toast.success(t("mediaStage.added", { label }));
 		} catch (err) {
 			toast.error(t("mediaStage.couldNotAddAsset"), {
@@ -164,6 +167,29 @@ export function MediaStage({
 		const file = e.target.files?.[0];
 		e.target.value = "";
 		if (!file) return;
+		let nativePath = "";
+		try {
+			nativePath = window.electronAPI?.getPathForFile?.(file) ?? "";
+		} catch {
+			nativePath = "";
+		}
+		if (nativePath) {
+			await importAssetPath(nativePath, file.name);
+			return;
+		}
+		if (onImportWebVideo) {
+			setBusy(true);
+			try {
+				await onImportWebVideo(file);
+			} catch (err) {
+				toast.error(t("mediaStage.couldNotAddAsset"), {
+					description: err instanceof Error ? err.message : String(err),
+				});
+			} finally {
+				setBusy(false);
+			}
+			return;
+		}
 		const objectUrl = URL.createObjectURL(file);
 		await importAssetPath(objectUrl, file.name);
 	};
@@ -262,6 +288,7 @@ export function MediaStage({
 						)}
 						<input
 							ref={webFileInputRef}
+							data-testid="media-import-input"
 							type="file"
 							accept={VIDEO_INPUT_ACCEPT}
 							style={{ display: "none" }}
@@ -270,6 +297,7 @@ export function MediaStage({
 						/>
 						<button
 							type="button"
+							data-testid="media-import-btn"
 							className={styles.importBtn}
 							onClick={() => void handleImport()}
 							disabled={busy}
