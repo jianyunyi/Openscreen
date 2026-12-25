@@ -319,7 +319,39 @@ function isKnownClaudeSlug(model: string): boolean {
 	return model.trim().toLowerCase().startsWith("claude-");
 }
 
-export function resolveOpenAIChatApiKey(provider: string, apiKey?: string): string | undefined {
+export const TRANSIENT_FETCH_ERROR_RE =
+	/fetch failed|UND_ERR_SOCKET|ECONNRESET|ETIMEDOUT|EPIPE|other side closed|terminated/i;
+
+export function createTransientRetryFetch(
+	baseFetch: typeof fetch = globalThis.fetch,
+	maxRetries = 2,
+): typeof fetch {
+	return async (input, init) => {
+		let lastError: unknown;
+		for (let attempt = 0; attempt <= maxRetries; attempt++) {
+			try {
+				return await baseFetch(input, init);
+			} catch (err) {
+				lastError = err;
+				const isAbort =
+					init?.signal?.aborted || (err instanceof Error && err.name === "AbortError");
+				const cause = err instanceof Error ? err.cause : undefined;
+				const message = [
+					err instanceof Error ? err.message : String(err),
+					cause instanceof Error ? cause.message : "",
+					typeof cause === "object" && cause && "code" in cause ? String(cause.code) : "",
+				].join(" ");
+				if (isAbort || !TRANSIENT_FETCH_ERROR_RE.test(message) || attempt === maxRetries) {
+					throw err;
+				}
+				await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+			}
+		}
+		throw lastError;
+	};
+}
+
+function resolveOpenAIChatApiKey(provider: string, apiKey?: string): string | undefined {
 	if (apiKey) return apiKey;
 	return provider === "openai-compatible" ? OPENAI_COMPATIBLE_NO_AUTH_API_KEY : undefined;
 }
@@ -433,7 +465,16 @@ export async function createOpenScreenChatModel(
 		...(shouldDisableModelStreamingForToolCalling(config.provider, config.model)
 			? { disableStreaming: true }
 			: {}),
-		...(baseURL ? { configuration: { baseURL } } : {}),
+		...(baseURL || config.provider === "official-cn"
+			? {
+					configuration: {
+						...(baseURL ? { baseURL } : {}),
+						...(config.provider === "official-cn" && config.maxRetries !== 0
+							? { fetch: createTransientRetryFetch() }
+							: {}),
+					},
+				}
+			: {}),
 	});
 }
 

@@ -4,10 +4,11 @@
 // The openai-oauth / copilot-proxy suites that lived here went with those
 // providers in 1.8.0 — see provider-registry.ts.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	ANTHROPIC_API_MAX_OUTPUT_TOKENS,
 	createOpenScreenChatModel,
+	createTransientRetryFetch,
 	messageContentToText,
 	messageContentToThinking,
 } from "./chat-model";
@@ -115,6 +116,33 @@ describe("createOpenScreenChatModel — runtime retry override", () => {
 			baseUrl: "http://127.0.0.1:1/v1",
 		});
 		expect(retries(model)).toBe(6);
+	});
+});
+
+describe("createTransientRetryFetch", () => {
+	it("retries once on transient fetch failed and returns the recovered response", async () => {
+		const baseFetch = vi
+			.fn<typeof fetch>()
+			.mockRejectedValueOnce(new TypeError("fetch failed"))
+			.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+		const retrying = createTransientRetryFetch(baseFetch, 2);
+		const res = await retrying("https://zhique.us.ci/api/ai/v1/chat/completions", {
+			method: "POST",
+		});
+		expect(res.status).toBe(200);
+		expect(baseFetch).toHaveBeenCalledTimes(2);
+	});
+
+	it("does not retry when the caller aborted the request", async () => {
+		const controller = new AbortController();
+		controller.abort();
+		const abortErr = Object.assign(new Error("aborted"), { name: "AbortError" });
+		const baseFetch = vi.fn<typeof fetch>().mockRejectedValue(abortErr);
+		const retrying = createTransientRetryFetch(baseFetch, 2);
+		await expect(
+			retrying("https://zhique.us.ci/api/ai/v1/chat/completions", { signal: controller.signal }),
+		).rejects.toThrow("aborted");
+		expect(baseFetch).toHaveBeenCalledTimes(1);
 	});
 });
 
