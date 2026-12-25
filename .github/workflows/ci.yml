@@ -62,9 +62,18 @@ jobs:
   rust-macos-intel-compositor-check:
     name: Rust Compositor (macos-15-intel)
     runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: dtolnay/rust-toolchain@stable
-      - run: brew install ffmpeg
+      - uses: actions/cache@v4
+        with:
+          path: crates/thirdparty/ffmpeg-n8.1.2-macos64-lgpl-shared
+          key: ffmpeg-macos-${{ runner.arch }}-${{ hashFiles('scripts/fetch-ffmpeg-macos.mjs') }}
+      - name: Vendor LGPL ffmpeg (macOS Intel)
+        run: node scripts/fetch-ffmpeg-macos.mjs
       - working-directory: crates
-        run: MAC_FFMPEG_DIR="$(brew --prefix ffmpeg)" cargo check -p openscreen-compositor -p compositor-view-napi --all-targets
+        run: MAC_FFMPEG_DIR="$PWD/thirdparty/ffmpeg-n8.1.2-macos64-lgpl-shared" cargo check -p openscreen-compositor -p compositor-view-napi --all-targets
