@@ -25,7 +25,7 @@ import {
 	ZoomOut,
 } from "lucide-react";
 import { motion } from "motion/react";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { InspectorFacetShortcut } from "./MomoTopBar";
 import { ResilientImage } from "./ResilientImage";
 import type { MomoAudioClip, MomoOverlayClip, MomoVideoClip } from "./types";
@@ -194,6 +194,18 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 			target: "video" | "audio" | "overlay" | "lane";
 		} | null>(null);
 
+		useLayoutEffect(() => {
+			if (!contextMenu || !menuRef.current) return;
+			const rect = menuRef.current.getBoundingClientRect();
+			const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+			const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+			const clampedX = Math.max(8, Math.min(contextMenu.x, maxX));
+			const clampedY = Math.max(8, Math.min(contextMenu.y, maxY));
+			if (clampedX !== contextMenu.x || clampedY !== contextMenu.y) {
+				setContextMenu((prev) => (prev ? { ...prev, x: clampedX, y: clampedY } : null));
+			}
+		}, [contextMenu]);
+
 		useEffect(() => {
 			if (!contextMenu) return;
 			const closeOnOutside = (ev: MouseEvent) => {
@@ -219,7 +231,7 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 				e.preventDefault();
 				e.stopPropagation();
 				const x = Math.max(8, Math.min(e.clientX, window.innerWidth - 236));
-				const y = Math.max(8, Math.min(e.clientY, window.innerHeight - 340));
+				const y = Math.max(8, Math.min(e.clientY, window.innerHeight - 440));
 				setContextMenu({ x, y, target });
 			},
 			[],
@@ -724,6 +736,8 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 										<div
 											key={aud.id}
 											data-no-scrub="true"
+											aria-label={aud.title}
+											title={aud.title}
 											onPointerDown={(e) => {
 												if ((e.target as HTMLElement).closest("[data-trim-handle]")) return;
 												onSelectAudio(aud.id);
@@ -922,7 +936,12 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 						ref={menuRef}
 						role="menu"
 						aria-label="时间轴快捷操作"
-						style={{ left: contextMenu.x, top: contextMenu.y }}
+						style={{
+							left: contextMenu.x,
+							top: contextMenu.y,
+							maxHeight: "calc(100vh - 16px)",
+							overflowY: "auto",
+						}}
 						className="fixed z-[9999] w-56 p-1.5 rounded-[18px] bg-[#18191C] border border-white/[0.1] shadow-[0_24px_60px_rgba(0,0,0,0.88)] flex flex-col gap-0.5 text-[12px]"
 					>
 						<div className="px-2.5 py-1 text-[10.5px] font-medium text-[#7E828A] flex items-center justify-between">
@@ -1051,20 +1070,43 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 							</button>
 						)}
 
-						{contextMenu.target !== "lane" && canDelete !== false && (
-							<button
-								type="button"
-								role="menuitem"
-								onClick={() => {
-									onDeleteSelected();
-									setContextMenu(null);
-								}}
-								className="momo-btn w-full px-2.5 py-1.5 rounded-[12px] text-left text-rose-400 hover:bg-rose-500/15 flex items-center gap-2"
-							>
-								<Trash2 className="w-3.5 h-3.5" />
-								<span>删除选中项 (Del)</span>
-							</button>
-						)}
+						{(() => {
+							const isItemTarget = contextMenu.target !== "lane";
+							const isSingleVideoLocked =
+								contextMenu.target === "video" && videoClips.length <= 1 && canDelete === false;
+							const deleteEnabled =
+								contextMenu.target === "audio" || contextMenu.target === "overlay"
+									? true
+									: contextMenu.target === "video"
+										? canDelete !== false || videoClips.length > 1
+										: Boolean(canDelete);
+							if (!isItemTarget && !deleteEnabled) return null;
+							const deleteLabel =
+								contextMenu.target === "video"
+									? "删除视频片段 (Del)"
+									: contextMenu.target === "audio"
+										? "删除音频轨道 (Del)"
+										: contextMenu.target === "overlay"
+											? "删除标注与特效 (Del)"
+											: "删除选中项 (Del)";
+							return (
+								<button
+									type="button"
+									role="menuitem"
+									disabled={!deleteEnabled}
+									title={isSingleVideoLocked ? "至少保留 1 个视频片段" : undefined}
+									onClick={() => {
+										if (!deleteEnabled) return;
+										onDeleteSelected();
+										setContextMenu(null);
+									}}
+									className="momo-btn w-full px-2.5 py-1.5 rounded-[12px] text-left text-rose-400 hover:bg-rose-500/15 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent flex items-center gap-2"
+								>
+									<Trash2 className="w-3.5 h-3.5 shrink-0" />
+									<span>{deleteLabel}</span>
+								</button>
+							);
+						})()}
 
 						{(canUndo || canRedo) && (
 							<>
