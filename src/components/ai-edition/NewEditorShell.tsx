@@ -2089,7 +2089,7 @@ export function NewEditorShell() {
 	]);
 
 	const showTimeline = mode !== "rec";
-	const timelineRow = mode === "media" ? "188px" : `min(${timelineHeightPx}px, 38vh)`;
+	const timelineRow = mode === "media" ? "188px" : `${timelineHeightPx}px`;
 
 	const startTimelineResize = useCallback(
 		(e: React.PointerEvent) => {
