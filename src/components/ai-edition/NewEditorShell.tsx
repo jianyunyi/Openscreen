@@ -118,6 +118,7 @@ import type {
 } from "./momo/types";
 import { Preview } from "./Preview";
 import { importPendingRecording, maybeSaveFreshRecordingAutoZooms } from "./recordingImport";
+import { UserAuthModal } from "./UserAuthModal";
 import { AddAudioLayerDialog } from "./v4/AddAudioLayerDialog";
 import { type EditorMode } from "./v4/EditorTopBar";
 import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
@@ -2470,6 +2471,11 @@ export function NewEditorShell() {
 					<MomoSidebar
 						activeSection={sidebarSection}
 						onSelectSection={handleSidebarSelect}
+						onOpenAccount={() => {
+							void import("@/lib/commercial/userAuth").then(({ useUserAuthStore }) => {
+								useUserAuthStore.getState().setAuthModalOpen(true);
+							});
+						}}
 						onOpenLicense={() => {
 							void import("@/lib/commercial/license").then(({ useCommercialStore }) => {
 								useCommercialStore.getState().setActivateModalOpen(true);
@@ -3194,6 +3200,7 @@ export function NewEditorShell() {
 				/>
 				<audio ref={demoAudioRef} className="hidden" aria-hidden="true" />
 				<CommercialLicenseModal />
+				<UserAuthModal />
 				<AddAudioLayerDialog
 					open={voiceoverFlow !== null}
 					maxDurationSec={voiceoverFlow?.maxDurationSec ?? 0}
