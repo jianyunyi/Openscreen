@@ -91,7 +91,13 @@ export const AiSkillsBar: React.FC<AiSkillsBarProps> = ({
 				</div>
 			</div>
 
-			<div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+			<div
+				className={
+					compact
+						? "flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_right,black_88%,transparent)]"
+						: "flex items-center gap-1.5 overflow-x-auto pb-0.5"
+				}
+			>
 				{allSkills.map((skill) => {
 					const active = activeSkillIds.includes(skill.id);
 					return (
@@ -107,9 +113,11 @@ export const AiSkillsBar: React.FC<AiSkillsBarProps> = ({
 										: "bg-[#23252A] border-white/[0.06] text-[#9A9EA6] hover:text-[#ECEFF2] hover:border-white/20"
 								}`}
 							>
-								<span className="text-[9.5px] opacity-75">
-									{AI_SKILL_CATEGORY_LABELS[skill.category]}
-								</span>
+								{!compact && (
+									<span className="text-[9.5px] opacity-75">
+										{AI_SKILL_CATEGORY_LABELS[skill.category]}
+									</span>
+								)}
 								<span>{skill.name}</span>
 								{!skill.builtin && customSkills.some((c) => c.id === skill.id) && (
 									<span

@@ -1,6 +1,6 @@
-import { Check, Mic, Plus, Send } from "lucide-react";
+import { Check, Plus, Send, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
-import React, { useState } from "react";
+import React from "react";
 import { PLATFORM_PRESETS, type PlatformId } from "@/lib/export/platformPresets";
 import { AiSkillsBar } from "../AiSkillsBar";
 import { AI_SAMPLE_PROMPTS } from "./studioData";
@@ -44,27 +44,17 @@ export const MomoPromptPanel: React.FC<MomoPromptPanelProps> = React.memo(
 		onNotify,
 		width = 292,
 	}) => {
-		const [listening, setListening] = useState(false);
-
-		const handleVoiceSample = () => {
-			if (listening) {
-				setListening(false);
-				return;
-			}
-			setListening(true);
-			onNotify("正在准备示例剪辑指令…");
-			window.setTimeout(() => {
-				const sample = AI_SAMPLE_PROMPTS[Math.floor(Math.random() * AI_SAMPLE_PROMPTS.length)];
-				onChangeScript(sample);
-				setListening(false);
-			}, 450);
+		const handleInspireSample = () => {
+			const pool = AI_SAMPLE_PROMPTS.filter((p) => p !== script.trim());
+			const next = pool[Math.floor(Math.random() * pool.length)] ?? AI_SAMPLE_PROMPTS[0];
+			onChangeScript(next);
 		};
 
 		return (
 			<aside
 				aria-label="AI 导演与输出设置"
-				style={{ width }}
-				className="shrink-0 h-full momo-surface rounded-[24px] p-3.5 flex flex-col justify-between gap-3.5 select-none overflow-y-auto"
+				style={{ width, maxWidth: "clamp(216px, 29vw, 420px)" }}
+				className="shrink-0 h-full momo-surface rounded-[24px] p-3 xl:p-3.5 flex flex-col justify-between gap-2.5 xl:gap-3.5 select-none overflow-y-auto overflow-x-hidden"
 			>
 				{/* Top Segmented Pill matching Image | Make a Video */}
 				<div
@@ -150,16 +140,12 @@ export const MomoPromptPanel: React.FC<MomoPromptPanelProps> = React.memo(
 
 							<button
 								type="button"
-								onClick={handleVoiceSample}
-								title="填充建议脚本"
-								aria-label="填充建议脚本"
-								className={`momo-btn w-[34px] h-[34px] rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA] ${
-									listening
-										? "bg-[#B9E2FA] text-[#090B0E]"
-										: "bg-[#27292D] hover:bg-[#33363C] text-[#D8DBE0] hover:text-white"
-								}`}
+								onClick={handleInspireSample}
+								title="随机填入灵感提示词"
+								aria-label="随机填入灵感提示词"
+								className="momo-btn w-[34px] h-[34px] rounded-full bg-[#27292D] hover:bg-[#33363C] text-[#D8DBE0] hover:text-[#B9E2FA] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA]"
 							>
-								<Mic className="w-3.5 h-3.5" strokeWidth={1.85} />
+								<Sparkles className="w-3.5 h-3.5" strokeWidth={1.85} />
 							</button>
 						</div>
 
@@ -250,8 +236,8 @@ export const MomoPromptPanel: React.FC<MomoPromptPanelProps> = React.memo(
 									role="radio"
 									aria-checked={active}
 									onClick={() => onChangeQuality(q)}
-									className={`momo-btn relative h-[34px] rounded-full text-[11.5px] font-medium flex items-center justify-center gap-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA] ${
-										q === "4K · 专业版" ? "px-3 flex-1" : "px-2.5"
+									className={`momo-btn relative h-[34px] rounded-full text-[11px] xl:text-[11.5px] font-medium flex items-center justify-center gap-1 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA] ${
+										q === "4K · 专业版" ? "px-2 xl:px-3 flex-1" : "px-2 xl:px-2.5"
 									} ${active ? "text-[#F2F4F7]" : "text-[#9A9EA6] hover:text-[#ECEFF2]"}`}
 								>
 									{active && (

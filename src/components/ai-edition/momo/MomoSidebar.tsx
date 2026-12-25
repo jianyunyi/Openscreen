@@ -59,15 +59,9 @@ export const MomoSidebar: React.FC<MomoSidebarProps> = React.memo(
 			>
 				{/* Top Brand Mark + Primary Rail */}
 				<div className="flex flex-col items-center w-full">
-					<button
-						type="button"
-						onClick={onOpenAccount ?? onOpenLicense}
-						title="纸雀个人中心 · 登录与会员"
-						aria-label="打开纸雀个人中心"
-						className="momo-btn w-[42px] h-[42px] rounded-[13px] bg-[#18191C] hover:bg-[#222429] border border-white/[0.06] hover:border-[#B9E2FA]/45 flex items-center justify-center mb-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA]"
-					>
-						<img src={logoMark} alt="" draggable={false} className="w-6 h-6 object-contain" />
-					</button>
+					<div className="w-[42px] h-[42px] rounded-[13px] bg-[#18191C] border border-white/[0.06] flex items-center justify-center mb-7">
+						<img src={logoMark} alt="纸雀" draggable={false} className="w-6 h-6 object-contain" />
+					</div>
 
 					<nav className="flex flex-col items-center gap-4 w-full" aria-label="主工作区切换">
 						{TOP_ITEMS.map((item) => {

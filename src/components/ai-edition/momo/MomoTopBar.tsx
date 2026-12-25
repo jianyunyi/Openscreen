@@ -1,6 +1,5 @@
 import {
 	ArrowLeft,
-	Bookmark,
 	Check,
 	ChevronDown,
 	Crosshair,
@@ -13,7 +12,7 @@ import {
 	Plus,
 	Save,
 	Scissors,
-	Share2,
+	Settings2,
 	SlidersHorizontal,
 	Type,
 } from "lucide-react";
@@ -46,16 +45,12 @@ interface MomoTopBarProps {
 	onToggleInspector: () => void;
 	onOpenInspectorFacet: (facet: InspectorFacetShortcut) => void;
 	inspectorOpen: boolean;
-	bookmarkedTimes: number[];
-	currentTime: number;
-	onToggleBookmark: () => void;
 	chatOpen: boolean;
 	onToggleChat: () => void;
 	toggleChatAriaLabel: string;
 	onOpenExport: () => void;
 	onOpenProviders: () => void;
 	onOpenShortcuts: () => void;
-	onNotify: (msg: string) => void;
 }
 
 export const MomoTopBar: React.FC<MomoTopBarProps> = React.memo(
@@ -81,9 +76,6 @@ export const MomoTopBar: React.FC<MomoTopBarProps> = React.memo(
 		onToggleInspector,
 		onOpenInspectorFacet,
 		inspectorOpen,
-		bookmarkedTimes,
-		currentTime,
-		onToggleBookmark,
 		chatOpen,
 		onToggleChat,
 		toggleChatAriaLabel,
@@ -131,9 +123,6 @@ export const MomoTopBar: React.FC<MomoTopBarProps> = React.memo(
 			};
 		}, []);
 
-		const isBookmarkedHere = bookmarkedTimes.some(
-			(t) => Math.abs(t - Math.round(currentTime)) <= 1,
-		);
 		const needsWinControlsPad =
 			typeof window !== "undefined" &&
 			Boolean(window.electronAPI) &&
@@ -142,7 +131,7 @@ export const MomoTopBar: React.FC<MomoTopBarProps> = React.memo(
 
 		return (
 			<header
-				className={`h-[54px] shrink-0 pl-0.5 flex items-center justify-between gap-4 bg-black select-none z-20 [-webkit-app-region:drag] ${
+				className={`h-[54px] shrink-0 pl-0.5 flex items-center justify-between gap-2 sm:gap-4 bg-black select-none z-20 [-webkit-app-region:drag] ${
 					needsWinControlsPad ? "pr-[148px]" : "pr-0.5"
 				}`}
 			>
@@ -166,7 +155,7 @@ export const MomoTopBar: React.FC<MomoTopBarProps> = React.memo(
 							onClick={() => setProjectMenuOpen((v) => !v)}
 							className="momo-btn h-9 px-2.5 rounded-full hover:bg-[#141517] flex items-center gap-2 text-[14.5px] font-medium text-[#ECEFF2] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA]"
 						>
-							<span className="truncate max-w-[180px]">{projectName}</span>
+							<span className="truncate max-w-[120px] sm:max-w-[180px]">{projectName}</span>
 							<ChevronDown
 								className={`w-4 h-4 text-[#8E9299] transition-transform duration-200 ${
 									projectMenuOpen ? "rotate-180 text-[#B9E2FA]" : ""
@@ -514,27 +503,11 @@ export const MomoTopBar: React.FC<MomoTopBarProps> = React.memo(
 							)}
 						</AnimatePresence>
 					</div>
-
-					<button
-						type="button"
-						onClick={onToggleBookmark}
-						title="标记当前时间点 (Ctrl+B)"
-						className={`momo-btn w-[34px] h-[34px] rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA] ${
-							isBookmarkedHere
-								? "bg-[#1D1F23] text-[#B9E2FA]"
-								: "text-[#A4A8B0] hover:text-white hover:bg-[#141517]"
-						}`}
-					>
-						<Bookmark
-							className={`w-[15px] h-[15px] ${isBookmarkedHere ? "fill-current" : ""}`}
-							strokeWidth={1.7}
-						/>
-					</button>
 				</div>
 
 				{/* Right: AI Panel Toggle + Quick Actions Circle + Ice-Sky-Blue Export Pill */}
 				<div
-					className="flex items-center gap-2.5 shrink-0 [-webkit-app-region:no-drag]"
+					className="flex items-center gap-2 sm:gap-2.5 shrink-0 [-webkit-app-region:no-drag]"
 					ref={shareRef}
 				>
 					<button
@@ -557,9 +530,10 @@ export const MomoTopBar: React.FC<MomoTopBarProps> = React.memo(
 							type="button"
 							onClick={() => setShareOpen((v) => !v)}
 							aria-label="模型与工作区设置"
+							title="模型与工作区设置"
 							className="momo-btn w-9 h-9 rounded-full bg-[#18191C] hover:bg-[#24262B] border border-white/[0.06] flex items-center justify-center text-[#D4D7DD] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA]"
 						>
-							<Share2 className="w-4 h-4" strokeWidth={1.75} />
+							<Settings2 className="w-4 h-4" strokeWidth={1.75} />
 						</button>
 
 						<AnimatePresence>
@@ -608,7 +582,7 @@ export const MomoTopBar: React.FC<MomoTopBarProps> = React.memo(
 					<button
 						type="button"
 						onClick={onOpenExport}
-						className="momo-sky-btn h-9 px-7 rounded-full text-[13.5px] font-semibold whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+						className="momo-sky-btn h-9 px-4 sm:px-7 rounded-full text-[13.5px] font-semibold whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
 					>
 						导出
 					</button>

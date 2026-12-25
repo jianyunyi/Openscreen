@@ -3,7 +3,6 @@ import {
 	Layers,
 	Maximize2,
 	Minimize2,
-	MoreHorizontal,
 	PanelRight,
 	Pause,
 	Play,
@@ -64,10 +63,8 @@ interface MomoTimelineProps {
 	onAddVideoClip: () => void;
 	onAddAudioClip: () => void;
 	onAddOverlayClip?: () => void;
-	bookmarkedTimes: number[];
 	compactZoom: boolean;
 	onToggleCompactZoom: () => void;
-	onNotify: (msg: string) => void;
 	inspectorOpen?: boolean;
 	onToggleInspector?: () => void;
 	onOpenInspectorFacet?: (facet: InspectorFacetShortcut) => void;
@@ -163,10 +160,8 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 		onAddVideoClip,
 		onAddAudioClip,
 		onAddOverlayClip,
-		bookmarkedTimes,
 		compactZoom,
 		onToggleCompactZoom,
-		onNotify,
 		inspectorOpen = false,
 		onToggleInspector,
 		onOpenInspectorFacet,
@@ -510,15 +505,6 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 								<Maximize2 className="w-4 h-4" strokeWidth={1.7} />
 							)}
 						</button>
-						<button
-							type="button"
-							onClick={() => onNotify("自动吸附与波纹剪辑已开启")}
-							title="时间轴选项"
-							aria-label="更多时间轴选项"
-							className="momo-btn w-8 h-8 rounded-full flex items-center justify-center text-[#A0A4AC] hover:text-white hover:bg-[#23252A]"
-						>
-							<MoreHorizontal className="w-4 h-4" strokeWidth={1.7} />
-						</button>
 					</div>
 				</div>
 
@@ -579,22 +565,6 @@ export const MomoTimeline: React.FC<MomoTimelineProps> = React.memo(
 											</span>
 										)}
 									</React.Fragment>
-								))}
-
-								{bookmarkedTimes.map((t) => (
-									<button
-										key={t}
-										type="button"
-										data-no-scrub="true"
-										onClick={(e) => {
-											e.stopPropagation();
-											onSeek(t);
-										}}
-										style={{ left: pct(t) }}
-										title={`跳转至书签 ${t}s`}
-										aria-label={`跳转至书签 ${t}s`}
-										className="absolute -bottom-1 w-2.5 h-2.5 -translate-x-1/2 rounded-full bg-[#B9E2FA] hover:scale-125 transition-transform shadow-[0_0_8px_rgba(185,226,250,0.8)]"
-									/>
 								))}
 							</div>
 
