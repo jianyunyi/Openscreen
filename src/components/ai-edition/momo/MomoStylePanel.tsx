@@ -93,23 +93,23 @@ export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
 		return (
 			<aside
 				aria-label="画框风格与滤镜"
-				className="w-[232px] shrink-0 h-full momo-surface rounded-[24px] p-3.5 flex flex-col justify-between gap-4 overflow-y-auto select-none"
+				className="w-[184px] lg:w-[212px] xl:w-[232px] shrink-0 h-full momo-surface rounded-[24px] p-2.5 xl:p-3.5 flex flex-col justify-between gap-3 xl:gap-4 overflow-y-auto overflow-x-hidden select-none"
 			>
-				<div className="flex flex-col gap-4">
+				<div className="flex flex-col gap-3 xl:gap-4">
 					{/* Search Pill + Collapse Toggle */}
 					<div className="flex items-center gap-1.5">
 						<div className="relative flex-1 min-w-0">
 							<Search
-								className="w-3.5 h-3.5 text-[#7C8088] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+								className="w-3.5 h-3.5 text-[#7C8088] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
 								strokeWidth={1.8}
 							/>
 							<input
 								type="search"
 								value={searchQuery}
 								onChange={(e) => setSearchQuery(e.target.value)}
-								placeholder="搜索风格与滤镜"
+								placeholder="搜索风格"
 								aria-label="搜索风格与滤镜"
-								className="w-full h-9 pl-9 pr-3 rounded-full bg-[#222428] border border-transparent focus:border-[#B9E2FA]/45 text-[12.5px] text-[#ECEFF2] placeholder:text-[#7D8188] focus:outline-none transition-colors"
+								className="w-full h-9 pl-8 pr-2.5 rounded-full bg-[#222428] border border-transparent focus:border-[#B9E2FA]/45 text-[12px] xl:text-[12.5px] text-[#ECEFF2] placeholder:text-[#7D8188] focus:outline-none transition-colors"
 							/>
 						</div>
 						{onToggleCollapse && (
@@ -138,7 +138,7 @@ export const MomoStylePanel: React.FC<MomoStylePanelProps> = React.memo(
 										role="radio"
 										aria-checked={active}
 										onClick={() => onSelectStyle(style.id)}
-										className={`momo-btn relative h-[38px] px-3 rounded-full flex items-center justify-between text-left text-[12.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA] ${
+										className={`momo-btn relative h-[34px] xl:h-[38px] px-2.5 xl:px-3 rounded-full flex items-center justify-between text-left text-[12px] xl:text-[12.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA] ${
 											active
 												? "text-[#F4F6F8] font-medium"
 												: "text-[#9DA1A8] hover:text-[#ECEFF2] hover:bg-[#1D1F23]"

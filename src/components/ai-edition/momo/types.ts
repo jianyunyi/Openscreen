@@ -6,7 +6,7 @@ export type AspectFormat = "9:16" | "3:4" | "1:1" | "4:3" | "16:9";
 
 export type QualityTier = "720p" | "1080p" | "4K · 专业版";
 
-export type CanvasTool = "select" | "text" | "layers" | "bookmark";
+export type CanvasTool = "select" | "text" | "layers";
 
 export interface StyleOption {
 	id: string;

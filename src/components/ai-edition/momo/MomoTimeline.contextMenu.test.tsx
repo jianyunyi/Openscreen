@@ -65,10 +65,8 @@ function renderTimeline(overrides: Partial<React.ComponentProps<typeof MomoTimel
 			onDeleteSelected={onDeleteSelected}
 			onAddVideoClip={vi.fn()}
 			onAddAudioClip={vi.fn()}
-			bookmarkedTimes={[]}
 			compactZoom={false}
 			onToggleCompactZoom={vi.fn()}
-			onNotify={vi.fn()}
 			{...overrides}
 		/>,
 	);

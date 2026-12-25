@@ -225,17 +225,17 @@ export const MomoViewport: React.FC<MomoViewportProps> = React.memo(
 				</motion.div>
 
 				{/* Compact bottom quick-start bar pinned cleanly to viewport container */}
-				<div className="absolute bottom-4 inset-x-4 z-20 flex items-center justify-center pointer-events-none">
-					<div className="pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
+				<div className="absolute bottom-3 inset-x-2 z-20 flex items-center justify-center pointer-events-none">
+					<div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 max-w-full px-2 py-1.5 rounded-[18px] sm:rounded-full bg-black/75 backdrop-blur-md border border-white/10 shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
 						<button
 							type="button"
 							onClick={(e) => {
 								e.stopPropagation();
 								onStartRecord();
 							}}
-							className="momo-sky-btn h-8 px-4 rounded-full text-[12px] font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+							className="momo-sky-btn h-7 xl:h-8 px-2.5 xl:px-4 rounded-full text-[11px] xl:text-[12px] font-semibold flex items-center gap-1 xl:gap-1.5 whitespace-nowrap shrink-0"
 						>
-							<Circle className="w-3 h-3 fill-current" />
+							<Circle className="w-2.5 h-2.5 xl:w-3 xl:h-3 fill-current" />
 							<span>开始录制</span>
 						</button>
 						<button
@@ -244,9 +244,9 @@ export const MomoViewport: React.FC<MomoViewportProps> = React.memo(
 								e.stopPropagation();
 								onImportVideo();
 							}}
-							className="momo-btn h-8 px-3.5 rounded-full bg-[#1C1D20] hover:bg-[#27292D] text-[12px] font-medium text-[#ECEFF2] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+							className="momo-btn h-7 xl:h-8 px-2.5 xl:px-3.5 rounded-full bg-[#1C1D20] hover:bg-[#27292D] text-[11px] xl:text-[12px] font-medium text-[#ECEFF2] flex items-center gap-1 xl:gap-1.5 whitespace-nowrap shrink-0"
 						>
-							<Film className="w-3.5 h-3.5 text-[#B9E2FA]" />
+							<Film className="w-3 h-3 xl:w-3.5 xl:h-3.5 text-[#B9E2FA]" />
 							<span>导入视频</span>
 						</button>
 						<button
@@ -255,9 +255,9 @@ export const MomoViewport: React.FC<MomoViewportProps> = React.memo(
 								e.stopPropagation();
 								onOpenProject();
 							}}
-							className="momo-btn h-8 px-3.5 rounded-full bg-[#1C1D20] hover:bg-[#27292D] text-[12px] font-medium text-[#ECEFF2] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+							className="momo-btn h-7 xl:h-8 px-2.5 xl:px-3.5 rounded-full bg-[#1C1D20] hover:bg-[#27292D] text-[11px] xl:text-[12px] font-medium text-[#ECEFF2] flex items-center gap-1 xl:gap-1.5 whitespace-nowrap shrink-0"
 						>
-							<FolderOpen className="w-3.5 h-3.5 text-[#B9E2FA]" />
+							<FolderOpen className="w-3 h-3 xl:w-3.5 xl:h-3.5 text-[#B9E2FA]" />
 							<span>打开工程</span>
 						</button>
 					</div>

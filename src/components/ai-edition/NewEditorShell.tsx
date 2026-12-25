@@ -285,8 +285,6 @@ export function NewEditorShell() {
 			setChatOpen(true);
 		}
 	}, [pendingChatPrompt]);
-	const [chatWidthPx] = useState(() => Number(localStorage.getItem("os-editor-chat-width")) || 292);
-	void chatWidthPx;
 	const { settings: editorSettings, set: updateEditorSettings } = useEditorSettings();
 	const addAsset = useProjectStore((s) => s.addAsset);
 	const storeCurrentTimeSec = useProjectStore((s) => s.currentTimeSec);
@@ -295,7 +293,6 @@ export function NewEditorShell() {
 	const [activeTool, setActiveTool] = useState<CanvasTool>("select");
 	const [manualTextOverlay, setManualTextOverlay] = useState(false);
 	const [demoCaptionText, setDemoCaptionText] = useState("纸雀 · 一键生成智能演示片");
-	const [bookmarkedTimes, setBookmarkedTimes] = useState<number[]>([29]);
 	const [selectedStyleId, setSelectedStyleId] = useState("origami-frame");
 	const [selectedFilterId, setSelectedFilterId] = useState("soft-blur");
 	const [customCoverWallpaper, setCustomCoverWallpaper] = useState<string>(() => {
@@ -615,19 +612,8 @@ export function NewEditorShell() {
 			// all, instead of a second project on the same file.
 			try {
 				const projects = await nativeBridgeClient.aiEdition.listProjects();
-				console.info("[editor] listProjects returned", projects);
 				if (projects.length > 0) {
-					console.info("[editor] auto-loading project", projects[0].id);
 					await loadProject(projects[0].id);
-					const state = useProjectStore.getState();
-					console.info(
-						"[editor] post-loadProject status=",
-						state.status,
-						"error=",
-						JSON.stringify(state.error),
-						"doc=",
-						state.document ? "loaded" : "null",
-					);
 				}
 			} catch (e) {
 				console.warn("[editor] auto-load failed", e);
@@ -1836,17 +1822,6 @@ export function NewEditorShell() {
 			// happened to live in a context, so Z/T/C kept adding regions under Export (#434).
 			if (isModalOpen()) return;
 			const ctrl = e.ctrlKey || e.metaKey;
-			if (ctrl && e.key.toLowerCase() === "b") {
-				e.preventDefault();
-				const sec = Math.round(
-					hasProject ? useProjectStore.getState().currentTimeSec : demoTimeSecRef.current,
-				);
-				setBookmarkedTimes((prev) =>
-					prev.includes(sec) ? prev.filter((x) => x !== sec) : [...prev, sec],
-				);
-				toast.success(`已标记时间点 ${sec}s`);
-				return;
-			}
 			if (ctrl && e.key === "s") {
 				e.preventDefault();
 				void handleSave();
@@ -2525,15 +2500,6 @@ export function NewEditorShell() {
 							setInspectorOpen(true);
 						}}
 						inspectorOpen={inspectorOpen}
-						bookmarkedTimes={bookmarkedTimes}
-						currentTime={activeDemoTime}
-						onToggleBookmark={() => {
-							const sec = Math.round(activeDemoTime);
-							setBookmarkedTimes((prev) =>
-								prev.includes(sec) ? prev.filter((x) => x !== sec) : [...prev, sec],
-							);
-							toast.success(`已标记时间点 ${sec}s`);
-						}}
 						chatOpen={chatOpen}
 						onToggleChat={() => {
 							setChatOpen((v) => {
@@ -2549,7 +2515,6 @@ export function NewEditorShell() {
 						onOpenExport={handleExport}
 						onOpenProviders={() => openDialog("providers")}
 						onOpenShortcuts={handleOpenSettings}
-						onNotify={(msg) => toast.info(msg)}
 					/>
 				</div>
 
@@ -2766,7 +2731,7 @@ export function NewEditorShell() {
 							{chatOpen ? (
 								<aside
 									aria-label={te("shell.aiEditor")}
-									style={{ width: aiSidebarWidth }}
+									style={{ width: aiSidebarWidth, maxWidth: "clamp(216px, 29vw, 420px)" }}
 									className="shrink-0 h-full momo-surface rounded-[24px] overflow-hidden flex flex-col"
 								>
 									<ChatStripPanel />
@@ -3094,10 +3059,8 @@ export function NewEditorShell() {
 								}
 							}}
 							onAddOverlayClip={() => handleAddTextAtPlayhead()}
-							bookmarkedTimes={bookmarkedTimes}
 							compactZoom={compactZoom}
 							onToggleCompactZoom={() => setCompactZoom((v) => !v)}
-							onNotify={(msg) => toast.info(msg)}
 							inspectorOpen={inspectorOpen}
 							onToggleInspector={() => setInspectorOpen((v) => !v)}
 							onOpenInspectorFacet={(nextFacet) => {
