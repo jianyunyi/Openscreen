@@ -7,11 +7,11 @@ import {
 	type LucideIcon,
 	Settings,
 	Sparkles,
+	User,
 } from "lucide-react";
-import React from "react";
+import React, { useState } from "react";
 import logoMark from "@/assets/openscreen-mark.png";
-import { ResilientImage } from "./ResilientImage";
-import { MOMO_ASSETS } from "./studioData";
+import { getUserInitials, isValidAvatarSrc, useUserAuthStore } from "@/lib/commercial/userAuth";
 import type { RailSection } from "./types";
 
 interface MomoSidebarProps {
@@ -44,6 +44,14 @@ const BOTTOM_ITEMS: {
 
 export const MomoSidebar: React.FC<MomoSidebarProps> = React.memo(
 	({ activeSection, onSelectSection, onOpenLicense, onOpenAccount }) => {
+		const user = useUserAuthStore((s) => s.user);
+		const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+
+		const hasAvatarImage = Boolean(
+			user && isValidAvatarSrc(user.avatarUrl) && failedAvatarUrl !== user.avatarUrl,
+		);
+		const handleAccountClick = onOpenAccount ?? onOpenLicense;
+
 		return (
 			<aside
 				aria-label="纸雀主导航"
@@ -122,16 +130,40 @@ export const MomoSidebar: React.FC<MomoSidebarProps> = React.memo(
 
 					<button
 						type="button"
-						onClick={onOpenLicense}
-						title="纸雀 Pro 会员与激活中心"
-						className="momo-btn mt-1 w-9 h-9 rounded-[11px] overflow-hidden border border-white/15 hover:border-[#B9E2FA]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA]"
+						data-testid="sidebar-account-btn"
+						onClick={handleAccountClick}
+						title={
+							user ? `${user.displayName || user.email} · 点击管理账号` : "登录 / 注册纸雀账号"
+						}
+						aria-label={user ? `${user.displayName || user.email} 账号中心` : "登录或注册纸雀账号"}
+						className={`momo-btn relative mt-1 w-9 h-9 rounded-[11px] overflow-hidden flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B9E2FA] ${
+							user
+								? "border border-[#B9E2FA]/45 bg-gradient-to-br from-[#2563EB] to-[#0EA5E9] text-white"
+								: "border border-dashed border-white/25 bg-[#18191C] text-[#9A9EA6] hover:text-[#ECEFF2] hover:border-[#B9E2FA]/60 hover:bg-[#222429]"
+						}`}
 					>
-						<ResilientImage
-							src={MOMO_ASSETS.knittedAvatar}
-							alt="纸雀账号头像"
-							priority
-							className="w-full h-full object-cover"
-						/>
+						{user ? (
+							hasAvatarImage ? (
+								<img
+									src={user.avatarUrl}
+									alt={`${user.displayName || user.email} 的头像`}
+									className="w-full h-full object-cover"
+									onError={() => setFailedAvatarUrl(user.avatarUrl)}
+								/>
+							) : (
+								<span className="text-[13px] font-bold leading-none select-none">
+									{getUserInitials(user)}
+								</span>
+							)
+						) : (
+							<User className="w-[17px] h-[17px]" strokeWidth={1.8} />
+						)}
+						{user ? (
+							<span
+								aria-hidden="true"
+								className="absolute right-0.5 bottom-0.5 w-2 h-2 rounded-full bg-[#B9E2FA] ring-1 ring-black"
+							/>
+						) : null}
 					</button>
 				</div>
 			</aside>
